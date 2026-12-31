@@ -236,7 +236,7 @@ impl World {
     }
 
     /// What a call gives, as it is wanted.
-    fn agreed(&mut self, e: E, mut x: X, want: Option<Ty>) -> X {
+    pub fn agreed(&mut self, e: E, mut x: X, want: Option<Ty>) -> X {
         if matches!(e.kind, Kind::Call(..) | Kind::Try(_)) {
             if want.is_some_and(|want| self.types.is_open(want)) && self.is_read(x.ty) {
                 x = self.follow(x);
@@ -382,7 +382,7 @@ impl World {
     // Values.
 
     /// Everything that is no place.
-    fn compute(&mut self, e: E, want: Option<Ty>) -> X {
+    pub fn compute(&mut self, e: E, want: Option<Ty>) -> X {
         if let Some(number) = self.number(e) {
             return number;
         }

@@ -1,5 +1,5 @@
-//! How values stand in memory: parts one after the other without gaps, a variant behind its number.
-//! The library asks for sizes and never relies on them, so this need not be what the compiler does.
+//! How values stand in memory. The library asks for sizes and relies on two things only: a number
+//! never crosses a word, and a record is whole words. So this need not be what the compiler does.
 
 use std::rc::Rc;
 
@@ -38,6 +38,7 @@ pub enum Form {
 
 pub struct Layout {
     pub size: u32,
+    align: u32,
     /// What the value is when it is one number: also a reference, and a variant without parts.
     pub scalar: Option<Scalar>,
     pub form: Form,
@@ -144,7 +145,12 @@ impl World {
             Type::Never | Type::Var(_) => (0, None, Form::Cases { tag: 0, cases: Vec::new() }),
             Type::Value(_) | Type::Param(..) => panic!("no type of a value"),
         };
-        let out = Rc::new(Layout { size, scalar, form });
+        let align = match (&form, scalar) {
+            (_, Some(of)) => of.size(),
+            (Form::Array(item, _), _) => self.layout(*item).align,
+            _ => 8,
+        };
+        let out = Rc::new(Layout { size, align, scalar, form });
         self.layouts.insert(of, out.clone());
         out
     }
@@ -157,13 +163,20 @@ impl World {
             _ => 2,
         };
         let mut cases = Vec::new();
-        let mut size = tag;
+        let mut size: u32 = tag;
         for case in all.iter() {
-            let mut at = tag;
-            let mut parts = Vec::new();
-            for field in &case.fields {
-                parts.push((self.types.bare(field.1), at));
-                at += self.layout(field.1).size;
+            let kinds: Vec<Ty> =
+                case.fields.iter().map(|field| self.types.bare(field.1)).collect();
+            let mut parts: Vec<(Ty, u32)> = kinds.iter().map(|&ty| (ty, 0)).collect();
+            // The small ones first, where they share a word with the number of the variant.
+            let mut order: Vec<usize> = (0..parts.len()).collect();
+            order.sort_by_key(|&i| self.layout(kinds[i]).align);
+            let mut at: u32 = tag;
+            for i in order {
+                let layout = self.layout(kinds[i]);
+                at = at.next_multiple_of(layout.align);
+                parts[i].1 = at;
+                at += layout.size;
             }
             size = size.max(at);
             cases.push(parts);
@@ -173,6 +186,9 @@ impl World {
             (true, 2) => Some(Scalar::U16),
             _ => None,
         };
+        if scalar.is_none() {
+            size = size.next_multiple_of(8);
+        }
         (size, scalar, Form::Cases { tag, cases })
     }
 }

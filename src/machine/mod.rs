@@ -230,12 +230,16 @@ impl Machine {
     /// Ends the run with the place in the source.
     fn stop(&self, why: &str) -> ! {
         eprintln!("bootstrap: {why}");
+        self.trace();
+        std::process::exit(2)
+    }
+
+    fn trace(&self) {
         if let Some((step, _)) = self.now {
             eprintln!("  at {}", place(self.places[step]));
         }
         for &(step, _) in self.frames.iter().rev().take(40) {
             eprintln!("  from {}", place(self.places[(step as usize).saturating_sub(1)]));
         }
-        std::process::exit(2)
     }
 }

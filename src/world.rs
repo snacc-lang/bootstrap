@@ -11,7 +11,7 @@ use crate::program::{CORE, DeclId, Entry, FileId, Program};
 use crate::refuse;
 use crate::syntax::name::Name;
 use crate::syntax::source::At;
-use crate::syntax::tree::{Declared, Member};
+use crate::syntax::tree::{Declared, Function, Kind, Member};
 use crate::typed::{GlobalId, Typed, X};
 use crate::types::{Ty, Types};
 
@@ -30,7 +30,32 @@ pub struct World {
     /// The type `bool`.
     pub truth: Ty,
     pub machine: Machine,
+    /// The functions of core that are not run from their source, by their address.
+    pub border: HashMap<*const Function, Border>,
 }
+
+/// What stands for a function of core here.
+#[derive(Clone, Copy)]
+pub enum Border {
+    /// `alloc`: the next bytes that nobody has.
+    Allocate,
+    /// `free`: nothing. Memory that is used again holds nothing that a right program reads.
+    Free,
+    /// `remap`: 0, which says that the piece did not grow where it is.
+    Remap,
+    /// `transfer`: a copy of bytes in one piece.
+    Transfer,
+    /// `trace`: the calls on the way to a panic, which core reads from the frames of the machine.
+    Trace,
+}
+
+const BORDER: [(&str, Border); 5] = [
+    ("alloc", Border::Allocate),
+    ("free", Border::Free),
+    ("remap", Border::Remap),
+    ("transfer", Border::Transfer),
+    ("trace", Border::Trace),
+];
 
 /// A value of a file, or one behind an `@`. It is worked out when somebody asks for it.
 pub struct Global {
@@ -54,7 +79,17 @@ impl World {
         };
         let (option, result, truth) = (core("Option"), core("Result"), core("bool"));
         let truth = types.named(truth, Vec::new());
+        let border = BORDER.iter().map(|&(name, one)| match program.entry(CORE, Name::new(name)) {
+            Some(Entry::Value(Member { kind: Declared::Value { value, .. }, .. }))
+                if let Kind::Function(function) = &value.kind =>
+            {
+                (std::ptr::from_ref(function), one)
+            }
+            _ => refuse!(0, "a core without {name}"),
+        });
+        let border = border.collect();
         World {
+            border,
             program,
             types,
             body: Body::default(),

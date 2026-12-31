@@ -6,8 +6,8 @@ use crate::layout::{Form, Scalar};
 use crate::machine::step::{Slot, Step};
 use crate::program::FileId;
 use crate::refuse;
-use crate::syntax::tree::{E, Kind, Op};
-use crate::typed::{K, X};
+use crate::syntax::tree::{E, Function, Kind, Op};
+use crate::typed::{Callee, K, X};
 use crate::types::{Ty, Type};
 use crate::world::World;
 
@@ -28,6 +28,11 @@ impl Lower<'_> {
                 to
             }
             K::Temp(_, of) => self.slot(of),
+            K::Call(callee, _) if self.world.border.contains_key(&ptr(callee)) => {
+                let to = self.room(8);
+                self.aside(|lower| lower.eval(x, to));
+                to
+            }
             K::Call(..) | K::CallValue(..) | K::CallAny(..) => {
                 let window = self.call(x);
                 self.top = window + RESULT + 8;
@@ -75,6 +80,9 @@ impl Lower<'_> {
             K::Text(text) => {
                 let text = self.world.machine.text(text);
                 self.emit(Step::Text { to, text });
+            }
+            K::Call(callee, all) if let Some(&one) = self.world.border.get(&ptr(callee)) => {
+                self.border(one, all, to);
             }
             K::Call(..) | K::CallValue(..) | K::CallAny(..) => {
                 let window = self.call(x);
@@ -331,6 +339,10 @@ impl Lower<'_> {
         };
         self.eval(&X::new(made, ty, x.at), to);
     }
+}
+
+fn ptr(callee: &Callee) -> *const Function {
+    std::ptr::from_ref(callee.function)
 }
 
 /// Whether a place is part of a constant.

@@ -75,6 +75,8 @@ pub struct Program {
     pub decls: Vec<Decl>,
     pub built: BuiltIn,
     root: PathBuf,
+    /// The packages that this one uses, by the name that it has for them.
+    packages: Vec<(String, PathBuf)>,
     library: PathBuf,
     /// The file of each path that was read.
     read: HashMap<PathBuf, FileId>,
@@ -130,6 +132,7 @@ impl Program {
             files: Vec::new(),
             decls,
             built,
+            packages: packages(root),
             root: root.into(),
             library: library.into(),
             read: HashMap::new(),
@@ -172,7 +175,15 @@ impl Program {
         if words.starts_with(&["std", "os"]) {
             words.insert(2, "linux");
         }
-        let base = if words[0] == "std" { &self.library } else { &self.root };
+        let mut base = if words[0] == "std" { &self.library } else { &self.root };
+        // Another package is named after what `package.sn` calls it, and is its own `package.sn`.
+        if let Some((_, dir)) = self.packages.iter().find(|(name, _)| name == words[0]) {
+            base = dir;
+            words.remove(0);
+            if words.is_empty() {
+                words.push("package");
+            }
+        }
         let file = base.join(words.join("/")).with_extension("sn");
         if let Some(&id) = self.read.get(&file) {
             return id;
@@ -277,12 +288,9 @@ impl Program {
     }
 
     pub fn entry(&self, file: FileId, name: Name) -> Option<Entry> {
-        // `core.exit` is the one of the library, also where a file has its own.
-        if name == Name::new("core") {
-            return Some(Entry::Module(CORE));
-        }
         let own = self.files[file].entries.get(&name);
-        own.or_else(|| self.files[CORE].entries.get(&name)).copied()
+        let found = own.or_else(|| self.files[CORE].entries.get(&name)).copied();
+        found.or_else(|| (name.text() == "core").then_some(Entry::Module(CORE)))
     }
 
     /// Whether this name is the one of core here.
@@ -302,6 +310,31 @@ impl Program {
         }
         None
     }
+}
+
+/// The directories in `uses` of a package.
+fn packages(root: &Path) -> Vec<(String, PathBuf)> {
+    let path = root.join("package.sn");
+    if !path.exists() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for one in parse(&path) {
+        let Declared::Value { value, .. } = &one.kind else { continue };
+        let Kind::Items(all) = &value.kind else { continue };
+        for one in all {
+            let Kind::Call(of, items) = &one.kind else { continue };
+            let (Kind::Field(_, kind), [name, dir]) = (&of.kind, &items[..]) else { continue };
+            let (Kind::Text(name), Kind::Text(dir)) = (&name.value.kind, &dir.value.kind) else {
+                continue;
+            };
+            if kind.text() == "Dir" {
+                let dir = root.join(String::from_utf8_lossy(dir).as_ref());
+                out.push((String::from_utf8_lossy(name).into(), dir));
+            }
+        }
+    }
+    out
 }
 
 fn parse(path: &Path) -> Vec<&'static Member> {

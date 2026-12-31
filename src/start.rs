@@ -2,9 +2,10 @@
 
 use std::path::Path;
 
+use crate::refuse;
 use crate::syntax::name::Name;
 use crate::syntax::parser::Parser;
-use crate::syntax::tree::{Declared, Kind};
+use crate::syntax::tree::{Declared, Kind, Node};
 use crate::world::World;
 
 /// How much memory a program can have. The system gives a page of it when it is written to.
@@ -27,13 +28,16 @@ pub fn start(program: &Path, library: &Path, arguments: &[String]) -> i32 {
     let mut world = World::new(root, library, ROOM);
     let home = world.program.module(&[Name::new(&main)], 0);
     let (_, member) = world.value_named(home, Name::new("main")).expect("a program has a `main`");
-    // One without a result cannot fail.
-    let fails = matches!(&member.kind, Declared::Value { value, .. }
-        if matches!(&value.kind, Kind::Function(function) if function.gives.is_some()));
-    let end = if fails {
-        "exit_code({main}.main(system(start)))"
-    } else {
-        "{main}.main(system(start)), 0"
+    let Declared::Value { value: Node { kind: Kind::Function(main_of), .. }, .. } = &member.kind
+    else {
+        refuse!(member.at, "a `main` that is no function")
+    };
+    let end = match main_of.gives {
+        None => "{main}.main(system(start)), 0",
+        Some(Node { kind: Kind::NamedType(path, _), .. }) if path[0].text() == "int" => {
+            "{main}.main(system(start))"
+        }
+        Some(_) => "exit_code({main}.main(system(start)))",
     };
     let text = BEGIN.replace("{end}", end).replace("{main}", &main);
     let file = world.program.text("begin", Parser::file("begin", text.into_bytes()));

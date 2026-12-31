@@ -456,6 +456,9 @@ impl World {
 
     fn native_type(&mut self, name: Name, at: At) -> (Vec<Ty>, Ty) {
         let item = self.types.open();
+        if name.text().contains("lanes_") || name.text().contains("reduce_") {
+            return self.lanes_type(name.text(), item);
+        }
         let lent = self.types.reference(false, item);
         let number = |world: &mut World| world.body.counts.push(item);
         let truth = self.truth;
@@ -498,6 +501,7 @@ impl World {
             "point" => (vec![INT], self.types.reference(true, item)),
             "copy" => (vec![INT, INT, INT], UNIT),
             "text" => (vec![INT, INT], STR),
+            "splat" => (vec![item], self.lanes_of(item)),
             "blank" => (Vec::new(), item),
             "system" => (vec![INT; 7], INT),
             "foreign" => (vec![INT; 3], INT),
@@ -508,6 +512,39 @@ impl World {
             }
             "threaded" | "linked" | "has_aes" | "has_sha" => (Vec::new(), truth),
             _ => refuse!(at, "{name} of the machine"),
+        }
+    }
+
+    /// So many lanes of a type, however many that are.
+    fn lanes_of(&mut self, item: Ty) -> Ty {
+        let count = self.types.open();
+        self.types.named(self.program.built.array, vec![item, count])
+    }
+
+    fn lanes_type(&mut self, name: &str, item: Ty) -> (Vec<Ty>, Ty) {
+        let all = self.lanes_of(item);
+        let list = self.list(item);
+        match name {
+            "lanes_load" => (vec![self.types.reference(false, list), INT], all),
+            "lanes_store" => (vec![all, self.types.reference(true, list), INT], UNIT),
+            "lanes_swizzle" => {
+                let which = self.lanes_of(BYTE);
+                let Type::Named(_, parts) = self.types.see(which) else { unreachable!() };
+                (vec![all, which], self.types.named(self.program.built.array, vec![item, parts[1]]))
+            }
+            "lanes_shl" | "lanes_shr" => (vec![all, INT], all),
+            "lanes_cast" => {
+                let other = self.types.open();
+                let Type::Named(_, parts) = self.types.see(all) else { unreachable!() };
+                let gives = vec![other, parts[1]];
+                (vec![all], self.types.named(self.program.built.array, gives))
+            }
+            "lanes_bits" => {
+                let other = self.types.open();
+                (vec![all], self.lanes_of(other))
+            }
+            _ if name.starts_with("reduce_") => (vec![all], item),
+            _ => (vec![all, all], all),
         }
     }
 
@@ -525,7 +562,8 @@ impl World {
                     vec![want, self.types.open()]
                 };
                 let wish = self.types.named(decl, wish);
-                self.look(of, Some(wish))
+                let x = self.compute(of, Some(wish));
+                self.agreed(of, x, None)
             }
             _ => self.read(of, None),
         };

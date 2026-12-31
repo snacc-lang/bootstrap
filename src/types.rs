@@ -233,8 +233,10 @@ impl Types {
             (Type::Named(a, all), Type::Named(b, others))
             | (Type::Any(a, all), Type::Any(b, others)) => a == b && every(self, all, others),
             (Type::Tuple(all), Type::Tuple(others)) => {
+                // A part without a name goes where one with a name is wanted.
+                let same = |a: Option<Name>, b: Option<Name>| a == b || a.is_none() || b.is_none();
                 all.len() == others.len()
-                    && all.iter().zip(others).all(|(a, b)| a.0 == b.0 && self.join(a.1, b.1))
+                    && all.iter().zip(others).all(|(a, b)| same(a.0, b.0) && self.join(a.1, b.1))
             }
             (Type::Ref(a, of), Type::Ref(b, to)) => a == b && self.join(of, to),
             (Type::Function(all, gives), Type::Function(others, to)) => {

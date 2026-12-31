@@ -52,6 +52,7 @@ pub enum Step {
     /// The address of an item of an array, whose own is in `at`.
     Within { to: Slot, at: Slot, index: Slot, stride: u16, count: u32 },
     Allocate { to: Slot, size: u32 },
+    Reserve { to: Slot, size: Slot },
     /// A list with room for so many items, which it has already.
     Fresh { to: Slot, count: u32, stride: u32 },
     Text { to: Slot, text: u32 },
@@ -86,6 +87,8 @@ pub enum Step {
     CallAny { window: Slot, at: Slot, site: u32 },
     Return,
     System { to: Slot, from: Slot },
+    /// Says who called whom.
+    Trace,
     /// Two ways of a choice that nobody can take.
     Never,
 }

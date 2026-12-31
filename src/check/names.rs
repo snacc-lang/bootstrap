@@ -20,6 +20,9 @@ impl World {
     pub fn read_type(&mut self, e: E) -> Ty {
         match &e.kind {
             Kind::NamedType(path, items) => self.named_type(path, items, e.at),
+            Kind::TupleType(items) if items.len() == 1 && items[0].name.is_none() => {
+                self.read_type(items[0].value)
+            }
             Kind::TupleType(items) => {
                 let parts: Vec<_> =
                     items.iter().map(|item| (item.name, self.read_type(item.value))).collect();
@@ -214,6 +217,10 @@ impl World {
         if self.find(name).is_some() || self.param(name).is_some() {
             return None;
         }
+        // `core.exit` is the one of the library, also where a file has a `core` of its own.
+        if name.text() == "core" {
+            return Some(CORE);
+        }
         match self.program.entry(self.body.file, name)? {
             Entry::Module(file) => Some(file),
             _ => None,
@@ -248,13 +255,14 @@ impl World {
 
     /// The type and the number of a variant that a file knows by this name alone.
     pub fn owner(&self, file: FileId, name: Name) -> Option<(DeclId, usize)> {
-        if let Some(Entry::Type(decl)) = self.program.entry(file, name) {
-            let decl = self.real(decl);
-            if let Shape::Record(_) = self.program.decls[decl].shape {
-                return Some((decl, 0));
-            }
-        }
+        // What a file has itself goes before what core lends to all of them.
         for file in [file, CORE] {
+            if let Some(&Entry::Type(decl)) = self.program.files[file].entries.get(&name) {
+                let decl = self.real(decl);
+                if let Shape::Record(_) = self.program.decls[decl].shape {
+                    return Some((decl, 0));
+                }
+            }
             for &decl in &self.program.files[file].types {
                 if let Some(number) = self.variant(decl, name) {
                     return Some((self.real(decl), number));

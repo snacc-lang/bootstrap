@@ -7,6 +7,7 @@ use crate::machine::lanes::Lanes;
 use crate::machine::step::{Counted, Slot, Step};
 use crate::refuse;
 use crate::typed::{K, X};
+use crate::world::Border;
 
 impl Lower<'_> {
     pub fn native(&mut self, name: &str, all: &[X], x: &X, to: Slot) {
@@ -150,6 +151,24 @@ impl Lower<'_> {
             "limit" | "frame" | "stack_size" | "threaded" | "linked" | "has_aes" | "has_sha"
             | "foreign" => self.number(to, 0),
             _ => refuse!(x.at, "`{name}` of the machine"),
+        }
+    }
+
+    /// Does what stands for a function of core.
+    pub fn border(&mut self, one: Border, all: &[(usize, X)], to: Slot) {
+        let slots: Vec<Slot> = all.iter().map(|(_, x)| self.slot(x)).collect();
+        match one {
+            Border::Allocate => {
+                self.emit(Step::Reserve { to, size: slots[0] });
+            }
+            Border::Free => {}
+            Border::Remap => self.number(to, 0),
+            Border::Transfer => {
+                self.emit(Step::Transfer { from: slots[0], to: slots[1], size: slots[2] });
+            }
+            Border::Trace => {
+                self.emit(Step::Trace);
+            }
         }
     }
 

@@ -262,6 +262,10 @@ impl World {
                 Step::Allocate { to, size } => {
                     set!(to, self.machine.allocate(size as usize) as i64)
                 }
+                Step::Reserve { to, size } => {
+                    let size = get!(size) as usize;
+                    set!(to, self.machine.allocate(size) as i64);
+                }
                 Step::Fresh { to, count, stride } => {
                     let at = match count {
                         0 => 0,
@@ -380,6 +384,10 @@ impl World {
                     self.machine.now = Some((pc, fp));
                     let out = self.machine.system(all);
                     set!(to, out);
+                }
+                Step::Trace => {
+                    self.machine.now = Some((pc, fp));
+                    self.machine.trace();
                 }
                 Step::Never => stop!("a way that nobody can take"),
             }
