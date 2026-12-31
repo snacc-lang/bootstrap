@@ -53,3 +53,7 @@ Start with [DESIGN.md](DESIGN.md), which also lists every function of the librar
 | [src/layout.rs](src/layout.rs), [structure.rs](src/machine/structure.rs), [lanes.rs](src/machine/lanes.rs) | values in memory, comparing and copying them, and lanes |
 
 The rules come from the [documentation of the language](https://github.com/snacc-lang/snacc/tree/main/docs/language) and from reading the compiler.
+
+## License
+
+[Boost Software License 1.0](LICENSE), like snacc.
