@@ -99,8 +99,7 @@ impl World {
         want: Option<Ty>,
         at: At,
     ) -> X {
-        let mut arms = arms.iter();
-        while let Some(arm) = arms.next() {
+        for arm in arms {
             let mark = self.enter();
             if matches!(arm.of.kind, Kind::Blank) || self.learn(value, arm.of) {
                 let cond = arm.cond.map(|cond| self.condition(cond));

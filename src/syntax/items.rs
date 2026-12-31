@@ -59,7 +59,7 @@ impl Parser {
     fn marks(&mut self) -> Vec<E> {
         let out = self.attributes();
         if self.eat_word(Word::Pub) && self.is("(") {
-            self.i = self.i + self.behind(0);
+            self.i += self.behind(0);
         }
         out
     }

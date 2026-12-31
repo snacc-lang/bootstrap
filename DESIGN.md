@@ -33,8 +33,21 @@ These are not run from the source of the library. None of them can choose what i
 | AES and SHA instructions | said to be missing | the library then computes the same without them |
 | threads | `raw.threaded()` is False | the library then does the work in order. The real compiler gives the same bytes on one core |
 | the clock in memory of the kernel | not there | the library then asks with a system call |
-| system calls | about 30, in `src/machine/system.rs` | they carry bytes. Unknown ones fail as on an old kernel |
+| system calls | the list below | they carry bytes. All others fail with "not known", as on an old kernel |
 | random bytes | a counter from the process id | a build uses them for the name of a file that it renames in the end |
 | start of the program | `src/start.rs` | lays out the arguments as Linux does |
+
+The system calls, all in `src/machine/system.rs`:
+
+| Calls | Here |
+|---|---|
+| `openat`, `openat2`, `read`, `write`, `lseek`, `close`, `statx`, `getdents`, `getcwd`, `mkdirat`, `unlinkat`, `renameat`, `fchmod` | the same of the Rust library. A file is read whole when it is opened. These bring in the source and write the result |
+| `clock_gettime` | the real clock: for the times that are shown |
+| `getrandom` | see above |
+| `sched_getaffinity` | one core |
+| `clone`, `execve`, `wait4`, `dup3`, `memfd_create`, `pidfd_open`, `ppoll` | run the program that works out a constant, to its end. It has to be one that was just written to memory |
+| `getpid`, `getppid` | the number of this process |
+| `prctl`, `setpgid`, `fcntl`, `rt_sigaction`, `rt_sigprocmask`, `close_range` | nothing, and they say that it went well. They limit a child or guard against signals |
+| `exit_group` | ends |
 
 Where values stand in memory is up to each compiler: `src/layout.rs`. The library asks for sizes, and relies only on what is said there.

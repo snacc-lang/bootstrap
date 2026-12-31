@@ -34,12 +34,13 @@ pub fn verify(source: &Path, checked: Checked) -> io::Result<bool> {
     println!("second: the first one builds the same source");
     build(&clean, &first, &[], &second, None)?;
 
-    let (made, third, what) = match checked {
+    let (own, third, what) = match checked {
         Checked::Seed => {
             let seed = format!("release/seed/{}.gz", env::consts::ARCH);
             println!("third:  `./build` starts from {seed}");
             let what = format!("The compiler that `./build` makes from {seed}");
-            (second, from_seed(source, &work.join("seed"), &seed)?, what)
+            // The seed runs as machine code and could change files, so ours is read before.
+            (fs::read(&second)?, from_seed(source, &work.join("seed"), &seed)?, what)
         }
         Checked::Binary(binary, target) => {
             println!("third:  {}, which somebody else made", binary.display());
@@ -52,10 +53,10 @@ pub fn verify(source: &Path, checked: Checked) -> io::Result<bool> {
                     other
                 }
             };
-            (made, binary.to_owned(), binary.display().to_string())
+            (fs::read(&made)?, binary.to_owned(), binary.display().to_string())
         }
     };
-    let (own, third) = (fs::read(&made)?, fs::read(&third)?);
+    let third = fs::read(&third)?;
     if let Some(at) = differ(&own, &third) {
         println!(
             "\n{what} is NOT the one that the interpreter makes from the same source.\n\

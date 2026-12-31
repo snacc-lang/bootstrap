@@ -317,7 +317,11 @@ impl Machine {
         let path = self.name(path);
         let held = path.to_string_lossy().strip_prefix("/proc/self/fd/").map(str::to_owned);
         let held = held.and_then(|number| self.system.files.get(&number.parse().ok()?));
-        let Some(Open::Bytes { bytes, .. }) = held else { return NOT_KNOWN };
+        let Some(Open::Bytes { path, bytes, .. }) = held else { return NOT_KNOWN };
+        // One from the disk is not of its making.
+        if !path.as_os_str().is_empty() {
+            self.stop("running a program that is a file");
+        }
         let file = std::env::temp_dir().join(format!("bootstrap-{}", std::process::id()));
         let arguments = texts(self, arguments);
         let mut command = Command::new(&file);

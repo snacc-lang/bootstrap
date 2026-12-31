@@ -27,7 +27,7 @@ A binary from elsewhere, such as a release, is checked with `verify path/to/snac
 ## What this proves
 **The compiler that `./build` makes has nothing in it that its source does not have.** Whatever the seed does, it did not get into this binary.
 
-`first` and `second` are made in a new directory that has `compiler/` and `library/` and nothing else, without any environment variables, so no other snacc can be found there. The seed is unpacked afterwards, in a directory of its own.
+`first` and `second` are made in a new directory that has `compiler/` and `library/` and nothing else, without any environment variables, so no other snacc can be found there. The seed is unpacked and run after that, in a directory of its own, when `second` is already in memory. It still runs as you, on your machine. If you do not want that, build snacc elsewhere and check the binary with the second form, which never starts it.
 
 ## What it does not prove
 - **That the source is good.** Somebody has to read it, this one too.
@@ -35,7 +35,7 @@ A binary from elsewhere, such as a release, is checked with `verify path/to/snac
 - **That your tools are.** It trusts `rustc`, the kernel, the processor, and for the seed `sh` and `gzip`. A backdoor in `rustc` would have to know this program and snacc. Another version of `rustc` or another machine makes that less likely still.
 - **That the interpreter is right about all of snacc.** It knows what the compiler uses and refuses what it does not know. A mistake in it shows up as a difference, and cannot make two different binaries equal.
 
-One thing runs as machine code before the compiler is done. The compiler works out slow constants by writing a small program and running it. Here the interpreted compiler wrote that program from the source, so it is as good as `first`: `execute` in [src/machine/system.rs](src/machine/system.rs) runs nothing else.
+One thing runs as machine code before the compiler is done. The compiler works out slow constants by writing a small program and running it. Here the interpreted compiler wrote that program from the source, so it is as good as `first`: `execute` in [src/machine/system.rs](src/machine/system.rs) runs only what was written to memory by the program itself, and stops at a file.
 
 ## Reading it
 Start with [DESIGN.md](DESIGN.md), which also lists every function of the library that is replaced here. Then in this order:

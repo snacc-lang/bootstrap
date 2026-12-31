@@ -106,12 +106,11 @@ impl World {
         match &layout.form {
             Form::Text => {
                 let bytes = self.machine.bytes(at, 1);
-                let mut chunks = bytes.chunks_exact(8);
-                let mut out = bytes.len() as i64;
-                for chunk in &mut chunks {
-                    out = mix(out, i64::from_le_bytes(chunk.try_into().expect("8 bytes")));
-                }
-                chunks.remainder().iter().fold(out, |out, &one| mix(out, one as i64))
+                let (words, rest) = bytes.as_chunks::<8>();
+                let out = words
+                    .iter()
+                    .fold(bytes.len() as i64, |out, &word| mix(out, i64::from_le_bytes(word)));
+                rest.iter().fold(out, |out, &one| mix(out, one as i64))
             }
             Form::List(item) => {
                 let count = word(self, at + 8);

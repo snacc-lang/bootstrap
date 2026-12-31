@@ -9,7 +9,7 @@ use crate::syntax::tree::{Declared, Kind, Node};
 use crate::world::World;
 
 /// How much memory a program can have. The system gives a page of it when it is written to.
-const ROOM: usize = 12 << 30;
+const ROOM: usize = 8 << 30;
 
 /// What the compiler puts around `main`. That the system can be asked is false while a constant is
 /// worked out by the compiler, and here it always can.
