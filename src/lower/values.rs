@@ -147,7 +147,7 @@ impl Lower<'_> {
                 let of = self.scalar(x.ty).expect("a number");
                 self.emit(Step::Negate { of, to, a });
             }
-            K::Compare(..) | K::Same(..) | K::Not(_) | K::And(..) | K::Or(..) | K::Is(..)
+            K::Compare(..) | K::Same(..) | K::Not(_) | K::Or(..) | K::Is(..)
             | K::All(_) => {
                 let fails = self.jump(x, false);
                 self.number(to, 1);

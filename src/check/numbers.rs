@@ -6,7 +6,7 @@ use crate::refuse;
 use crate::syntax::source::At;
 use crate::syntax::tree::{E, Item, Kind, Op};
 use crate::typed::{K, X};
-use crate::types::{BYTE, FLOAT, INT, Int, Ty, Type, U8, WORD};
+use crate::types::{BYTE, FLOAT, INT, Int, Ty, Type, WORD};
 use crate::world::World;
 
 /// The ways out of a block or a match, when each of them gives a value.
@@ -184,10 +184,6 @@ impl World {
             }
             _ => return None,
         })
-    }
-
-    pub fn is_byte(&self, of: Ty) -> bool {
-        self.types.see(of) == Type::Int(U8)
     }
 
     pub fn is_known(&self, e: E) -> Option<Known> {

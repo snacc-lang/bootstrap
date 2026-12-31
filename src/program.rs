@@ -25,7 +25,6 @@ pub enum Entry {
 
 #[derive(Default)]
 pub struct File {
-    pub path: String,
     pub entries: HashMap<Name, Entry>,
     pub uses: Vec<FileId>,
     /// The types that are named here, for their variants.
@@ -66,7 +65,6 @@ pub struct BuiltIn {
     pub array: DeclId,
     pub rc: DeclId,
     pub never: DeclId,
-    pub str: DeclId,
     pub scalars: Vec<(Name, Type, DeclId)>,
 }
 
@@ -127,7 +125,7 @@ impl Program {
         for (name, bits) in [("f64", 64), ("f32", 32)] {
             scalars.push((Name::new(name), Type::Float(bits), enter(name, &[])));
         }
-        let built = BuiltIn { list, array, rc, never, str, scalars };
+        let built = BuiltIn { list, array, rc, never, scalars };
         let mut program = Program {
             files: Vec::new(),
             decls,
@@ -144,7 +142,7 @@ impl Program {
 
     /// Core is one module in several files, and all of it sees all of it.
     fn core(&mut self) {
-        self.files.push(File { path: "core".into(), ..File::default() });
+        self.files.push(File::default());
         for id in 0..self.decls.len() {
             let name = self.decls[id].name;
             self.files[CORE].entries.insert(name, Entry::Type(id));
@@ -161,9 +159,9 @@ impl Program {
     }
 
     /// A file that stands nowhere.
-    pub fn text(&mut self, path: &str, all: Vec<&'static Member>) -> FileId {
+    pub fn text(&mut self, all: Vec<&'static Member>) -> FileId {
         let id = self.files.len();
-        self.files.push(File { path: path.into(), ..File::default() });
+        self.files.push(File::default());
         self.enter(id, all);
         id
     }
@@ -193,7 +191,7 @@ impl Program {
         }
         let id = self.files.len();
         self.read.insert(file.clone(), id);
-        self.files.push(File { path: words.join("."), ..File::default() });
+        self.files.push(File::default());
         self.enter(id, parse(&file));
         id
     }

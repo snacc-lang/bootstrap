@@ -76,7 +76,6 @@ pub enum K {
     /// Whether what two references point at is the same.
     Same(Of, Of),
     Not(Of),
-    And(Of, Of),
     Or(Of, Of),
     /// Whether the value at a place is one of these variants.
     Is(Of, Vec<usize>),

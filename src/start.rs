@@ -40,7 +40,7 @@ pub fn start(program: &Path, library: &Path, arguments: &[String]) -> i32 {
         Some(_) => "exit_code({main}.main(system(start)))",
     };
     let text = BEGIN.replace("{end}", end).replace("{main}", &main);
-    let file = world.program.text("begin", Parser::file("begin", text.into_bytes()));
+    let file = world.program.text(Parser::file("begin", text.into_bytes()));
     world.program.settle();
     let (file, member) = world.value_named(file, Name::new("begin")).expect("it is defined above");
     let begin = world.callee(file, member).expect("it is a function");

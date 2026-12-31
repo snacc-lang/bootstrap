@@ -21,7 +21,7 @@ pub struct World {
     /// The body that is typed.
     pub body: Body,
     pub answers: Answers,
-    pub layouts: HashMap<Ty, Rc<Layout>>,
+    pub layouts: Vec<Option<Rc<Layout>>>,
     pub globals: Vec<Global>,
     /// The constants of files, by the place of their definition.
     constants: HashMap<At, GlobalId>,
@@ -94,7 +94,7 @@ impl World {
             types,
             body: Body::default(),
             answers: Answers::default(),
-            layouts: HashMap::new(),
+            layouts: Vec::new(),
             globals: Vec::new(),
             constants: HashMap::new(),
             option,

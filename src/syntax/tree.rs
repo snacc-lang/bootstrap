@@ -153,7 +153,7 @@ pub enum Kind {
     // Patterns, besides `Blank`, `Others`, `Tuple`, `Range` and `Text`.
     Bind(Name),
     Literal(E),
-    Shape { path: Vec<Name>, items: Vec<Item>, bare: bool },
+    Shape { path: Vec<Name>, items: Vec<Item> },
     Ways(Vec<E>),
     // Types.
     NamedType(Vec<Name>, Vec<Item>),

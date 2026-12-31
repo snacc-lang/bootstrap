@@ -200,14 +200,6 @@ impl Types {
         fine
     }
 
-    /// Whether `unite` would do, without doing it.
-    pub fn could(&mut self, one: Ty, other: Ty) -> bool {
-        let mark = self.trail.len();
-        let fine = self.join(one, other);
-        self.back(mark);
-        fine
-    }
-
     fn back(&mut self, mark: usize) {
         for var in self.trail.drain(mark..) {
             self.vars[var as usize] = None;

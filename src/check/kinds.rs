@@ -6,7 +6,7 @@ use crate::program::Shape;
 use crate::refuse;
 use crate::syntax::name::Name;
 use crate::syntax::source::At;
-use crate::syntax::tree::{Choice, Declared, E, Item, Kind, Member};
+use crate::syntax::tree::{Choice, E, Item, Kind};
 use crate::typed::{K, X};
 use crate::types::{INT, STR, Ty, Type, UNIT};
 use crate::world::World;

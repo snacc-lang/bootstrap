@@ -53,7 +53,6 @@ impl Lower<'_> {
                 }
             }
             K::Not(of) => self.jump(of, !when),
-            K::And(a, b) => self.both([&**a, &**b].into_iter(), when, false),
             K::Or(a, b) => self.both([&**a, &**b].into_iter(), when, true),
             K::All(all) => self.both(all.iter(), when, false),
             K::Block(lines, value) => {

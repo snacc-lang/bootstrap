@@ -2,7 +2,6 @@
 
 use crate::check::numbers::{has_point, is_literal};
 use crate::check::Known;
-use crate::program::Entry;
 use crate::refuse;
 use crate::syntax::name::Name;
 use crate::syntax::source::At;

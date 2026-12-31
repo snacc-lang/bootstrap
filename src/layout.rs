@@ -106,9 +106,14 @@ impl Scalar {
 
 impl World {
     pub fn layout(&mut self, of: Ty) -> Rc<Layout> {
-        let of = self.types.bare(of);
-        if let Some(known) = self.layouts.get(&of) {
+        if let Some(Some(known)) = self.layouts.get(of.0 as usize) {
             return known.clone();
+        }
+        let asked = of;
+        let of = self.types.bare(of);
+        if of != asked {
+            // One with variables in it can still become another type.
+            return self.layout(of);
         }
         let word = |form| (8, Some(Scalar::I64), form);
         let (size, scalar, form) = match self.types.see(of) {
@@ -151,7 +156,10 @@ impl World {
             _ => 8,
         };
         let out = Rc::new(Layout { size, align, scalar, form });
-        self.layouts.insert(of, out.clone());
+        if self.layouts.len() <= of.0 as usize {
+            self.layouts.resize(of.0 as usize + 1, None);
+        }
+        self.layouts[of.0 as usize] = Some(out.clone());
         out
     }
 

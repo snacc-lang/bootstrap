@@ -167,9 +167,8 @@ impl Parser {
             Kind::Call(of, items) => Kind::Shape {
                 path: path(of),
                 items: self.left_items(items),
-                bare: false,
             },
-            _ => Kind::Shape { path: path(e), items: Vec::new(), bare: true },
+            _ => Kind::Shape { path: path(e), items: Vec::new() },
         };
         self.node(kind, e.at)
     }
@@ -226,9 +225,8 @@ impl Parser {
             }
             Sign::Small(_) | Sign::Big(_) => {
                 let path = self.path(false);
-                let bare = !self.is("(");
-                let items = if bare { Vec::new() } else { self.pattern_items() };
-                self.node(Kind::Shape { path, items, bare }, at)
+                let items = if self.is("(") { self.pattern_items() } else { Vec::new() };
+                self.node(Kind::Shape { path, items }, at)
             }
             other => refuse!(at, "{other:?} where a pattern is expected"),
         }

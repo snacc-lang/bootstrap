@@ -4,7 +4,7 @@ use super::lexer::{OTHERS, Sign, Word};
 use super::name::Name;
 use super::parser::Parser;
 use super::source::At;
-use super::tree::{Choice, E, Function, Item, Kind, Op, Parameter, ParameterType, Receiver};
+use super::tree::{Choice, E, Function, Item, Kind, Parameter, ParameterType, Receiver};
 use crate::refuse;
 
 impl Parser {
