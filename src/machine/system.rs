@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
-use std::os::unix::process::ExitStatusExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Instant, SystemTime};
@@ -83,8 +83,8 @@ mod numbers {
     pub const STATX: i64 = 291;
 }
 
-pub use numbers::{CLONE, ELF, EXECVE, EXIT};
 use numbers::*;
+pub use numbers::{CLONE, ELF, EXECVE, EXIT};
 
 const OPENAT2: i64 = 437;
 const CLOSE_RANGE: i64 = 436;
@@ -226,11 +226,9 @@ impl Machine {
             }
             EXECVE => self.execute(a as usize, b as usize, c as usize),
             // A child has ended by the time that anybody asks for a file that says so.
-            MEMFD | PIDFD => self.system.add(Open::Bytes {
-                path: PathBuf::new(),
-                bytes: Vec::new(),
-                at: 0,
-            }),
+            MEMFD | PIDFD => {
+                self.system.add(Open::Bytes { path: PathBuf::new(), bytes: Vec::new(), at: 0 })
+            }
             PPOLL => {
                 for i in 0..b as usize {
                     let at = a as usize + i * 8;
@@ -329,7 +327,8 @@ impl Machine {
                 command.env(name, value);
             }
         }
-        let made = fs::write(&file, bytes)
+        let made = File::create_new(&file)
+            .and_then(|mut file| file.write_all(bytes))
             .and_then(|()| fs::set_permissions(&file, fs::Permissions::from_mode(0o700)))
             .and_then(|()| command.output());
         let gone = fs::remove_file(&file);

@@ -147,8 +147,7 @@ impl Lower<'_> {
                 let of = self.scalar(x.ty).expect("a number");
                 self.emit(Step::Negate { of, to, a });
             }
-            K::Compare(..) | K::Same(..) | K::Not(_) | K::Or(..) | K::Is(..)
-            | K::All(_) => {
+            K::Compare(..) | K::Same(..) | K::Not(_) | K::Or(..) | K::Is(..) | K::All(_) => {
                 let fails = self.jump(x, false);
                 self.number(to, 1);
                 let end = self.emit_jump(Step::Jump { by: 0 });
@@ -292,10 +291,13 @@ impl Lower<'_> {
         }
         for (i, one) in items.iter().enumerate() {
             let by = i as u32 * stride;
-            self.put(one, match base {
-                Place::Far(at, _) => Place::Far(at, by),
-                _ => Place::Frame(to + by),
-            });
+            self.put(
+                one,
+                match base {
+                    Place::Far(at, _) => Place::Far(at, by),
+                    _ => Place::Frame(to + by),
+                },
+            );
         }
     }
 
@@ -335,9 +337,9 @@ impl Lower<'_> {
             None => K::Make(1, Vec::new()),
             Some(one) => {
                 let want = Some(arguments[0]);
-                let typed = self.world.typed_value(file, Vec::new(), Vec::new(), |world| {
-                    world.read(one, want)
-                });
+                let typed = self
+                    .world
+                    .typed_value(file, Vec::new(), Vec::new(), |world| world.read(one, want));
                 let ty = typed.gives;
                 let global = self.world.global(typed);
                 K::Make(0, vec![(0, X::new(K::Global(global), ty, x.at))])

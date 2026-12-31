@@ -1,0 +1,38 @@
+# Whether the compiler that `./build` makes on `main` of snacc is what its source says, for the seed
+# of each machine.
+name: verify
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The commit, branch or tag of snacc
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: snacc-lang/snacc
+          ref: ${{ inputs.ref || 'main' }}
+          path: snacc
+          persist-credentials: false
+      # The version is part of what is trusted, so it is printed.
+      - run: rustc --version --verbose
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - run: target/release/bootstrap verify snacc

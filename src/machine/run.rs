@@ -1,7 +1,7 @@
 //! The loop.
 
-use super::{MARGIN, HEAP};
 use super::system::{CLONE, EXECVE, EXIT};
+use super::{HEAP, MARGIN};
 use crate::layout::Scalar;
 use crate::machine::step::{Counted, Step};
 use crate::syntax::name::Name;
@@ -187,15 +187,18 @@ impl World {
                 Step::Fits { from, into, to, a } => set!(to, into.has(from.wide(get!(a))) as i64),
                 Step::Count { how, to, a, b } => {
                     let (a, b) = (get!(a), get!(b));
-                    set!(to, match how {
-                        Counted::Leading => a.leading_zeros() as i64,
-                        Counted::Trailing => a.trailing_zeros() as i64,
-                        Counted::High => {
-                            ((a as u64 as u128 * b as u64 as u128) >> 64) as u64 as i64
+                    set!(
+                        to,
+                        match how {
+                            Counted::Leading => a.leading_zeros() as i64,
+                            Counted::Trailing => a.trailing_zeros() as i64,
+                            Counted::High => {
+                                ((a as u64 as u128 * b as u64 as u128) >> 64) as u64 as i64
+                            }
+                            Counted::Trunc => f64::from_bits(a as u64) as i64,
+                            Counted::Sqrt => f64::from_bits(a as u64).sqrt().to_bits() as i64,
                         }
-                        Counted::Trunc => f64::from_bits(a as u64) as i64,
-                        Counted::Sqrt => f64::from_bits(a as u64).sqrt().to_bits() as i64,
-                    });
+                    );
                 }
                 Step::Copy { to, from, size } => {
                     self.machine.copy(fp + from as usize, fp + to as usize, size as usize);
@@ -297,11 +300,7 @@ impl World {
                     set!(to + 8, size as i64);
                 }
                 Step::Transfer { from, to, size } => {
-                    self.machine.copy(
-                        get!(from) as usize,
-                        get!(to) as usize,
-                        get!(size) as usize,
-                    );
+                    self.machine.copy(get!(from) as usize, get!(to) as usize, get!(size) as usize);
                 }
                 Step::Exchange { at, to, new, old, adds } => {
                     let at = get!(at) as usize;
@@ -463,9 +462,7 @@ fn convert(from: Scalar, into: Scalar, checked: bool, value: i64) -> Option<i64>
     match (from.is_float(), into.is_float()) {
         (true, true) => Some(into.float(from.real(value))),
         // One rounding, as the machine does it.
-        (false, true) if into == Scalar::F32 => {
-            Some((from.wide(value) as f32).to_bits() as i64)
-        }
+        (false, true) if into == Scalar::F32 => Some((from.wide(value) as f32).to_bits() as i64),
         (false, true) => Some(into.float(from.wide(value) as f64)),
         (true, false) => {
             let real = from.real(value).trunc();

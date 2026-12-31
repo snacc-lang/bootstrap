@@ -4,56 +4,126 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs, io};
 
-/// What is built, from the directory of the source.
+/// What the source of the compiler is.
+const SOURCES: [&str; 2] = ["compiler", "library"];
+/// How it is built, from the directory that has them.
 const BUILD: [&str; 4] = ["build", "compiler", "--library", "library"];
 
-/// Builds the compiler twice, and compares what comes out with the binary. Gives whether they are
-/// the same.
-pub fn verify(source: &Path, binary: &Path, target: Option<&str>) -> io::Result<bool> {
-    let source = source.canonicalize()?;
-    let third = fs::read(binary)?;
-    let work = env::temp_dir().join(format!("bootstrap-verify-{}", std::process::id()));
-    fs::create_dir_all(&work)?;
-    let (first, second) = (work.join("first"), work.join("second"));
-
-    println!("first: the interpreter runs the compiler, which builds its own source");
-    let itself = env::current_exe()?;
-    build(&source, &itself, &["run", "compiler/main.sn", "library"], &first, None)?;
-    println!("second: the first one builds the same source");
-    build(&source, &first, &[], &second, target)?;
-    println!("third: {}, which is checked", binary.display());
-
-    let same = match differ(&fs::read(&second)?, &third) {
-        None => {
-            println!("second and third are equal: all {} bytes", third.len());
-            true
-        }
-        Some(at) => {
-            println!("second and third DIFFER, from byte {at} on. Second stays in {}", work.display());
-            return Ok(false);
-        }
-    };
-    fs::remove_dir_all(&work)?;
-    Ok(same)
+/// A binary to check.
+pub enum Checked<'a> {
+    /// The one that `./build` makes from the seed for this machine.
+    Seed,
+    /// One that somebody has, and the target that it is for when that is not this machine.
+    Binary(&'a Path, Option<&'a str>),
 }
 
+/// Has the interpreter build the compiler, and compares it with the one to check. Gives whether
+/// they are the same.
+pub fn verify(source: &Path, checked: Checked) -> io::Result<bool> {
+    let work = env::temp_dir().join(format!("bootstrap-verify-{}", std::process::id()));
+    fs::create_dir(&work)?;
+    // Nothing but the source is in here, so nothing else can come in.
+    let clean = work.join("source");
+    for one in SOURCES {
+        copy(&source.join(one), &clean.join(one))?;
+    }
+    let (first, second) = (work.join("first"), work.join("second"));
+    let itself = env::current_exe()?;
+    println!("first:  the interpreter runs the compiler, which builds its own source");
+    build(&clean, &itself, &["run", "compiler/main.sn", "library"], &first, None)?;
+    println!("second: the first one builds the same source");
+    build(&clean, &first, &[], &second, None)?;
+
+    let (made, third, what) = match checked {
+        Checked::Seed => {
+            let seed = format!("release/seed/{}.gz", env::consts::ARCH);
+            println!("third:  `./build` starts from {seed}");
+            let what = format!("The compiler that `./build` makes from {seed}");
+            (second, from_seed(source, &work.join("seed"), &seed)?, what)
+        }
+        Checked::Binary(binary, target) => {
+            println!("third:  {}, which somebody else made", binary.display());
+            let made = match target {
+                None => second,
+                Some(target) => {
+                    println!("other:  the second one builds the source for {target}");
+                    let other = work.join("other");
+                    build(&clean, &second, &[], &other, Some(target))?;
+                    other
+                }
+            };
+            (made, binary.to_owned(), binary.display().to_string())
+        }
+    };
+    let (own, third) = (fs::read(&made)?, fs::read(&third)?);
+    if let Some(at) = differ(&own, &third) {
+        println!(
+            "\n{what} is NOT the one that the interpreter makes from the same source.\n\
+             The first difference is at byte {at}. All files are still in {}.",
+            work.display()
+        );
+        return Ok(false);
+    }
+    println!(
+        "\n{what} is byte for byte the one that the interpreter makes from the same source: \
+         {} bytes.",
+        own.len()
+    );
+    fs::remove_dir_all(&work)?;
+    Ok(true)
+}
+
+/// Runs a compiler where it finds the source and nothing else: there are no variables, so it does
+/// not know of other programs either.
 fn build(
     source: &Path,
-    program: &PathBuf,
+    program: &Path,
     front: &[&str],
     out: &Path,
     target: Option<&str>,
 ) -> io::Result<()> {
     let mut command = Command::new(program);
-    command.current_dir(source).args(front).args(BUILD).arg("--out").arg(out);
+    command.current_dir(source).env_clear().args(front).args(BUILD).arg("--out").arg(out);
     if let Some(target) = target {
         command.args(["--target", target]);
     }
+    end(command)
+}
+
+/// Does what whoever builds snacc does, in a directory of its own.
+fn from_seed(source: &Path, room: &Path, seed: &str) -> io::Result<PathBuf> {
+    for one in SOURCES.into_iter().chain(["build", seed]) {
+        copy(&source.join(one), &room.join(one))?;
+    }
+    let mut command = Command::new("sh");
+    command.current_dir(room).arg("build");
+    end(command)?;
+    Ok(room.join("bin/snacc"))
+}
+
+fn end(mut command: Command) -> io::Result<()> {
     let status = command.status()?;
     if status.success() {
         return Ok(());
     }
-    Err(io::Error::other(format!("{} ended with {status}", program.display())))
+    Err(io::Error::other(format!("{} ended with {status}", command.get_program().display())))
+}
+
+/// Copies a file or a directory.
+fn copy(from: &Path, to: &Path) -> io::Result<()> {
+    if !from.is_dir() {
+        fs::create_dir_all(to.parent().unwrap_or(to))?;
+        return match fs::copy(from, to) {
+            Ok(_) => Ok(()),
+            Err(error) => Err(io::Error::other(format!("{}: {error}", from.display()))),
+        };
+    }
+    fs::create_dir_all(to)?;
+    for one in fs::read_dir(from)? {
+        let name = one?.file_name();
+        copy(&from.join(&name), &to.join(&name))?;
+    }
+    Ok(())
 }
 
 /// The first byte that is not the same in both.

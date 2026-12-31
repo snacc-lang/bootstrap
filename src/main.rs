@@ -14,13 +14,16 @@ mod world;
 
 use std::path::Path;
 
+use verify::Checked;
+
 /// Bodies are typed by functions that call themselves, one for each level of the source.
 const STACK: usize = 1 << 30;
 
 const USAGE: &str = "\
-bootstrap verify <snacc> [<binary> [<target>]]
-    Whether a binary of the compiler is what the source in this directory gives.
-    Without one it is bin/snacc there.
+bootstrap verify <snacc>
+    Whether the compiler that `./build` makes in this directory is what its source says.
+bootstrap verify <snacc> <binary> [<target>]
+    The same for a binary that somebody else made from this source.
 bootstrap run <program.sn> <library> [<argument>..]
     Runs a program.";
 
@@ -28,17 +31,10 @@ fn main() {
     let all: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = all.iter().map(|one| one.as_str()).collect();
     let code = match words[..] {
-        ["verify", source, ref rest @ ..] if rest.len() < 3 => {
-            let source = Path::new(source);
-            let own = source.join("bin/snacc");
-            let binary = rest.first().map_or(&*own, |path| Path::new(path));
-            match verify::verify(source, binary, rest.get(1).copied()) {
-                Ok(same) => i32::from(!same),
-                Err(error) => {
-                    eprintln!("bootstrap: {error}");
-                    2
-                }
-            }
+        ["verify", source] => verdict(source, Checked::Seed),
+        ["verify", source, binary] => verdict(source, Checked::Binary(Path::new(binary), None)),
+        ["verify", source, binary, target] => {
+            verdict(source, Checked::Binary(Path::new(binary), Some(target)))
         }
         ["run", ..] if all.len() > 2 => run(all),
         _ => {
@@ -47,6 +43,16 @@ fn main() {
         }
     };
     std::process::exit(code)
+}
+
+fn verdict(source: &str, checked: Checked) -> i32 {
+    match verify::verify(Path::new(source), checked) {
+        Ok(same) => i32::from(!same),
+        Err(error) => {
+            eprintln!("bootstrap: {error}");
+            2
+        }
+    }
 }
 
 fn run(all: Vec<String>) -> i32 {

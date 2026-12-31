@@ -84,9 +84,9 @@ impl Parser {
         self.i += 1;
         let cond = self.condition();
         let body = self.block();
-        let other = self.eat_word(Word::Else).then(|| {
-            if self.now() == Sign::Word(Word::If) { self.branch() } else { self.block() }
-        });
+        let other = self
+            .eat_word(Word::Else)
+            .then(|| if self.now() == Sign::Word(Word::If) { self.branch() } else { self.block() });
         self.node(Kind::If(cond, body, other), at)
     }
 
@@ -164,10 +164,7 @@ impl Parser {
             Kind::Name(name) => Kind::Bind(*name),
             Kind::Number(_) | Kind::Huge(_) | Kind::Character(_) => Kind::Literal(e),
             Kind::Tuple(items) => Kind::Tuple(self.left_items(items)),
-            Kind::Call(of, items) => Kind::Shape {
-                path: path(of),
-                items: self.left_items(items),
-            },
+            Kind::Call(of, items) => Kind::Shape { path: path(of), items: self.left_items(items) },
             _ => Kind::Shape { path: path(e), items: Vec::new() },
         };
         self.node(kind, e.at)
@@ -219,7 +216,9 @@ impl Parser {
             Sign::Mark("(") => {
                 let items = self.pattern_items();
                 match items[..] {
-                    [Item { name: None, value, .. }] if !matches!(value.kind, Kind::Others) => value,
+                    [Item { name: None, value, .. }] if !matches!(value.kind, Kind::Others) => {
+                        value
+                    }
                     _ => self.node(Kind::Tuple(items), at),
                 }
             }

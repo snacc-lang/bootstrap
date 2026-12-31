@@ -7,7 +7,7 @@ use crate::refuse;
 use crate::syntax::name::Name;
 use crate::syntax::parser::Parser;
 use crate::syntax::source::At;
-use crate::syntax::tree::{Declared, E, Item, Kind, Member, TypeParameter, Variant};
+use crate::syntax::tree::{Declared, E, Item, Kind, Member, Node, TypeParameter, Variant};
 use crate::types::{Int, Type};
 
 pub type FileId = usize;
@@ -310,7 +310,7 @@ impl Program {
     }
 }
 
-/// The directories in `uses` of a package.
+/// The directories in `uses` of a package. Each is known by its own name.
 fn packages(root: &Path) -> Vec<(String, PathBuf)> {
     let path = root.join("package.sn");
     if !path.exists() {
@@ -318,17 +318,19 @@ fn packages(root: &Path) -> Vec<(String, PathBuf)> {
     }
     let mut out = Vec::new();
     for one in parse(&path) {
-        let Declared::Value { value, .. } = &one.kind else { continue };
-        let Kind::Items(all) = &value.kind else { continue };
+        let Declared::Value { value: Node { kind: Kind::Items(all), .. }, .. } = &one.kind else {
+            continue;
+        };
         for one in all {
-            let Kind::Call(of, items) = &one.kind else { continue };
-            let (Kind::Field(_, kind), [name, dir]) = (&of.kind, &items[..]) else { continue };
-            let (Kind::Text(name), Kind::Text(dir)) = (&name.value.kind, &dir.value.kind) else {
+            let Kind::Call(Node { kind: Kind::Field(_, kind), .. }, items) = &one.kind else {
                 continue;
             };
-            if kind.text() == "Dir" {
+            if kind.text() == "Dir"
+                && let Some(Item { value: Node { kind: Kind::Text(dir), .. }, .. }) = items.last()
+            {
                 let dir = root.join(String::from_utf8_lossy(dir).as_ref());
-                out.push((String::from_utf8_lossy(name).into(), dir));
+                let name = dir.file_name().unwrap_or_default().to_string_lossy().into();
+                out.push((name, dir));
             }
         }
     }

@@ -258,13 +258,7 @@ impl World {
     }
 
     /// `value is { ... }`
-    pub fn choose(
-        &mut self,
-        value: E,
-        arms: &'static [Choice],
-        want: Option<Ty>,
-        at: At,
-    ) -> X {
+    pub fn choose(&mut self, value: E, arms: &'static [Choice], want: Option<Ty>, at: At) -> X {
         let mark = self.enter();
         let mut before = Vec::new();
         let (x, how) = self.looks(value, &mut before);

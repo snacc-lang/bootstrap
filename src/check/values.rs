@@ -1,7 +1,7 @@
 //! Expressions: what is a place, what is read or lent, and how a value becomes what is wanted.
 
-use crate::check::numbers::{has_point, is_literal};
 use crate::check::Known;
+use crate::check::numbers::{has_point, is_literal};
 use crate::refuse;
 use crate::syntax::name::Name;
 use crate::syntax::source::At;
@@ -61,7 +61,9 @@ impl World {
                 let local = &self.body.locals[id];
                 let mut ty = local.ty;
                 // A name around a function is only read.
-                if local.frame != self.body.frame && let Type::Ref(true, of) = self.types.see(ty) {
+                if local.frame != self.body.frame
+                    && let Type::Ref(true, of) = self.types.see(ty)
+                {
                     ty = self.types.reference(false, of);
                 }
                 X::new(K::Local(id), ty, e.at)

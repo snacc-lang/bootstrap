@@ -113,13 +113,7 @@ impl World {
         all.map(|(one, &ty)| Slot { name: Some(one.name), ty, preset: one.preset }).collect()
     }
 
-    fn call_value(
-        &mut self,
-        function: X,
-        items: &'static [Item],
-        want: Option<Ty>,
-        at: At,
-    ) -> X {
+    fn call_value(&mut self, function: X, items: &'static [Item], want: Option<Ty>, at: At) -> X {
         let function = self.follow(function);
         if let K::Function(callee) = function.kind {
             return self.call_function(callee, items, want, at);
@@ -212,7 +206,8 @@ impl World {
                 if items.is_empty() {
                     continue;
                 }
-                let (_, ty) = callee.params.iter().find(|(name, _)| *name == one.name).expect("own");
+                let (_, ty) =
+                    callee.params.iter().find(|(name, _)| *name == one.name).expect("own");
                 if !self.types.is_open(*ty) {
                     self.fit_bound(callee, *ty, bound);
                 }
@@ -556,11 +551,8 @@ impl World {
         let x = match (want, self.types.see(gives)) {
             (Some(want), Type::Named(decl, _)) if matches!(of.kind, Kind::Call(..)) => {
                 // What is wanted of the value says what the call has to give.
-                let wish = if decl == self.option {
-                    vec![want]
-                } else {
-                    vec![want, self.types.open()]
-                };
+                let wish =
+                    if decl == self.option { vec![want] } else { vec![want, self.types.open()] };
                 let wish = self.types.named(decl, wish);
                 let x = self.compute(of, Some(wish));
                 self.agreed(of, x, None)

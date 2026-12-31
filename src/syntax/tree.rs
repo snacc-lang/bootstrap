@@ -144,7 +144,12 @@ pub enum Kind {
     Continue,
     // Lines.
     Variable(Name, Option<E>, E),
-    Define { left: E, of: Option<E>, value: E, otherwise: Option<E> },
+    Define {
+        left: E,
+        of: Option<E>,
+        value: E,
+        otherwise: Option<E>,
+    },
     Change(E, E),
     If(E, E, Option<E>),
     Loop(Option<E>, E),
@@ -153,7 +158,10 @@ pub enum Kind {
     // Patterns, besides `Blank`, `Others`, `Tuple`, `Range` and `Text`.
     Bind(Name),
     Literal(E),
-    Shape { path: Vec<Name>, items: Vec<Item> },
+    Shape {
+        path: Vec<Name>,
+        items: Vec<Item>,
+    },
     Ways(Vec<E>),
     // Types.
     NamedType(Vec<Name>, Vec<Item>),
@@ -192,13 +200,24 @@ impl Member {
 
 #[derive(Debug)]
 pub enum Declared {
-    Value { of: Option<E>, value: E },
-    Type { of: E, members: Vec<&'static Member> },
+    Value {
+        of: Option<E>,
+        value: E,
+    },
+    Type {
+        of: E,
+        members: Vec<&'static Member>,
+    },
     /// The functions that a type has to have, with their types.
     Interface(Vec<(Name, E)>),
     /// More functions for a type that is defined elsewhere.
-    Adds { path: Vec<Name>, members: Vec<&'static Member> },
-    Use { path: Vec<Name> },
+    Adds {
+        path: Vec<Name>,
+        members: Vec<&'static Member>,
+    },
+    Use {
+        path: Vec<Name>,
+    },
 }
 
 /// The name of a minus in front of one value, beside that of two.

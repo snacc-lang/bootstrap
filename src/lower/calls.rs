@@ -1,7 +1,7 @@
 //! Calls. The arguments are worked out right where the callee finds them.
 
-use super::places::Place;
 use super::Lower;
+use super::places::Place;
 use crate::machine::step::{Slot, Step};
 use crate::typed::{K, X};
 use crate::types::{Ty, Type};

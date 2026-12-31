@@ -148,8 +148,13 @@ impl Lower<'_> {
             }
             "block_size" => self.number(to, crate::machine::BLOCK as i64),
             "machine" => self.number(to, crate::machine::system::ELF),
-            "limit" | "frame" | "stack_size" | "threaded" | "linked" | "has_aes" | "has_sha"
-            | "foreign" => self.number(to, 0),
+            "limit" | "frame" | "stack_size" | "threaded" | "linked" | "has_aes" | "has_sha" => {
+                self.number(to, 0)
+            }
+            // A function of C, or the clock of the kernel. There is none here, so nobody comes to it.
+            "foreign" => {
+                self.emit(Step::Never);
+            }
             _ => refuse!(x.at, "`{name}` of the machine"),
         }
     }
@@ -202,8 +207,7 @@ impl Lower<'_> {
         }
         let gives = self.lane_type(x.ty);
         let from = starts.first().copied().unwrap_or(0);
-        let Some(lanes) = Lanes::new(name, &kinds, gives, starts.iter().map(|at| at - from))
-        else {
+        let Some(lanes) = Lanes::new(name, &kinds, gives, starts.iter().map(|at| at - from)) else {
             refuse!(x.at, "`{name}` of the machine")
         };
         let how = self.world.machine.keep_lanes(lanes);

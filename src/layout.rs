@@ -33,7 +33,10 @@ pub enum Form {
     Rc(Ty),
     Ref(Ty),
     /// Each variant with its parts and where they stand. `tag` bytes in front say which it is.
-    Cases { tag: u32, cases: Vec<Vec<(Ty, u32)>> },
+    Cases {
+        tag: u32,
+        cases: Vec<Vec<(Ty, u32)>>,
+    },
 }
 
 pub struct Layout {
@@ -96,11 +99,7 @@ impl Scalar {
 
     /// A float for a slot.
     pub fn float(self, value: f64) -> i64 {
-        if self == Scalar::F32 {
-            (value as f32).to_bits() as i64
-        } else {
-            value.to_bits() as i64
-        }
+        if self == Scalar::F32 { (value as f32).to_bits() as i64 } else { value.to_bits() as i64 }
     }
 }
 
@@ -173,8 +172,7 @@ impl World {
         let mut cases = Vec::new();
         let mut size: u32 = tag;
         for case in all.iter() {
-            let kinds: Vec<Ty> =
-                case.fields.iter().map(|field| self.types.bare(field.1)).collect();
+            let kinds: Vec<Ty> = case.fields.iter().map(|field| self.types.bare(field.1)).collect();
             let mut parts: Vec<(Ty, u32)> = kinds.iter().map(|&ty| (ty, 0)).collect();
             // The small ones first, where they share a word with the number of the variant.
             let mut order: Vec<usize> = (0..parts.len()).collect();

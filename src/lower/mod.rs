@@ -184,9 +184,7 @@ impl Lower<'_> {
     fn number(&mut self, to: Slot, value: i64) {
         match i32::try_from(value) {
             Ok(value) => self.emit(Step::Number { to, value }),
-            Err(_) => {
-                self.emit(Step::Wide { to, low: value as u32, high: (value >> 32) as u32 })
-            }
+            Err(_) => self.emit(Step::Wide { to, low: value as u32, high: (value >> 32) as u32 }),
         };
     }
 

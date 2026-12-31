@@ -65,7 +65,13 @@ impl Parser {
     }
 
     /// `use json.reader`, `use std.(fs, maps.Map)` and `old := use other.reader`.
-    fn using(&mut self, front: &[Name], name: Option<Name>, at: At, out: &mut Vec<&'static Member>) {
+    fn using(
+        &mut self,
+        front: &[Name],
+        name: Option<Name>,
+        at: At,
+        out: &mut Vec<&'static Member>,
+    ) {
         let mut path = front.to_vec();
         loop {
             if self.eat("(") {

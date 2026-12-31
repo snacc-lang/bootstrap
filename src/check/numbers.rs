@@ -153,7 +153,9 @@ impl World {
 
     /// `u8(n)`, which panics when the number does not fit.
     pub fn convert(&mut self, at: At, to: Ty, items: &'static [Item]) -> X {
-        let [Item { value, .. }] = items else { refuse!(at, "a conversion of more than one value") };
+        let [Item { value, .. }] = items else {
+            refuse!(at, "a conversion of more than one value")
+        };
         let x = self.look(value, None);
         let mut x = self.follow(x);
         let both = |world: &World| {
@@ -188,9 +190,7 @@ impl World {
 
     pub fn is_known(&self, e: E) -> Option<Known> {
         match e.kind {
-            Kind::Name(name) => {
-                self.find(name).filter(|known| !matches!(known, Known::Local(_)))
-            }
+            Kind::Name(name) => self.find(name).filter(|known| !matches!(known, Known::Local(_))),
             _ => None,
         }
     }

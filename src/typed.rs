@@ -48,7 +48,10 @@ pub enum K {
     Nothing,
     /// A number, or the number of a variant without parts. `written` is for a literal, which takes
     /// the type that is wanted.
-    Number { value: i64, written: bool },
+    Number {
+        value: i64,
+        written: bool,
+    },
     Float(f64),
     Text(&'static [u8]),
     Call(Callee, Vec<(usize, X)>),
@@ -69,7 +72,10 @@ pub enum K {
     Rc(Of),
     Copy(Of),
     /// A number as one of another type: `checked` panics when it does not fit.
-    Convert { of: Of, checked: bool },
+    Convert {
+        of: Of,
+        checked: bool,
+    },
     Arith(Op, Of, Of),
     Neg(Of),
     Compare(Op, Of, Of),
@@ -97,7 +103,10 @@ pub enum K {
     /// The value behind the first condition that holds. Without another one, one of them does.
     Choose(Vec<(X, X)>, Option<Of>),
     /// Runs until a `Break`. `next` is what a `Continue` goes on with.
-    Loop { body: Of, next: Option<Of> },
+    Loop {
+        body: Of,
+        next: Option<Of>,
+    },
     /// Bodies one after the other, as rounds of a loop.
     Rounds(Vec<X>),
     Break,

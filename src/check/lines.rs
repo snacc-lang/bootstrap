@@ -118,7 +118,10 @@ impl World {
                     }
                     typed.push(Line::Does(self.define(left, x, line.at)));
                 }
-                Kind::Variable(..) | Kind::Change(..) | Kind::If(..) | Kind::Loop(..)
+                Kind::Variable(..)
+                | Kind::Change(..)
+                | Kind::If(..)
+                | Kind::Loop(..)
                 | Kind::Each(..) => {
                     let x = self.line(line);
                     ended = self.is_never(x.ty);
@@ -144,7 +147,8 @@ impl World {
         self.settle_late(&late, out);
         let mut late = late.into_iter();
         for line in &mut typed {
-            if let Line::Arm(_, x @ None) | Line::Unless(_, x @ None) | Line::Ends(x @ None) = line {
+            if let Line::Arm(_, x @ None) | Line::Unless(_, x @ None) | Line::Ends(x @ None) = line
+            {
                 *x = Some(self.read(late.next().expect("one each"), Some(out)));
             }
         }

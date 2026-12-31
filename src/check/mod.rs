@@ -417,7 +417,6 @@ impl World {
     pub fn list(&mut self, of: Ty) -> Ty {
         self.types.named(self.program.built.list, vec![of])
     }
-
 }
 
 impl TypeParameter {

@@ -118,9 +118,7 @@ impl Sign {
 
     /// Whether a type can define this operator.
     pub fn is_operator(self) -> bool {
-        self.op().is_some_and(|op| {
-            !matches!(op, Op::More | Op::AtMost | Op::AtLeast | Op::Differs)
-        })
+        self.op().is_some_and(|op| !matches!(op, Op::More | Op::AtMost | Op::AtLeast | Op::Differs))
     }
 
     /// Whether no line begins with this, so that the line before goes on. A `-`, a `&` and a

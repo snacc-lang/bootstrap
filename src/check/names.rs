@@ -29,7 +29,8 @@ impl World {
                 self.types.make(Type::Tuple(parts.leak()))
             }
             Kind::Arrow(parameters, gives) => {
-                let parameters: Vec<_> = parameters.iter().map(|&one| self.read_type(one)).collect();
+                let parameters: Vec<_> =
+                    parameters.iter().map(|&one| self.read_type(one)).collect();
                 let gives = self.read_type(gives);
                 self.types.make(Type::Function(parameters.leak(), gives))
             }
@@ -90,7 +91,8 @@ impl World {
             Kind::Blank => return self.types.open(),
             Kind::Operator(op, a, b) => {
                 let (a, b) = (self.count(a), self.count(b));
-                let (Type::Value(a), Type::Value(b)) = (self.types.see(a), self.types.see(b)) else {
+                let (Type::Value(a), Type::Value(b)) = (self.types.see(a), self.types.see(b))
+                else {
                     // Another part of the type says it, or nobody does.
                     return self.types.open();
                 };
@@ -238,10 +240,12 @@ impl World {
         if let Declared::Value { of: None, value } = &member.kind {
             let other = match value.kind {
                 Kind::Name(other) => Some((file, other)),
-                Kind::Field(Node { kind: Kind::Name(module), .. }, other) => match self.program.entry(file, *module) {
-                    Some(Entry::Module(next)) => Some((next, other)),
-                    _ => None,
-                },
+                Kind::Field(Node { kind: Kind::Name(module), .. }, other) => {
+                    match self.program.entry(file, *module) {
+                        Some(Entry::Module(next)) => Some((next, other)),
+                        _ => None,
+                    }
+                }
                 _ => None,
             };
             if let Some((next, other)) = other
@@ -321,7 +325,9 @@ impl World {
         if !self.types.unite(own, of) || !self.bounds_hold(block, &params) {
             return None;
         }
-        let Declared::Value { value: Node { kind: Kind::Function(function), .. }, .. } = &member.kind else {
+        let Declared::Value { value: Node { kind: Kind::Function(function), .. }, .. } =
+            &member.kind
+        else {
             refuse!(member.at, "a value in the block of a type")
         };
         params.push((Name::new("Self"), of));
@@ -408,7 +414,9 @@ impl World {
 
     /// A function of a file, with variables for its type parameters.
     pub fn callee(&mut self, file: FileId, member: &'static Member) -> Option<Callee> {
-        let Declared::Value { value: Node { kind: Kind::Function(function), .. }, .. } = &member.kind else {
+        let Declared::Value { value: Node { kind: Kind::Function(function), .. }, .. } =
+            &member.kind
+        else {
             return None;
         };
         let params = self.fresh(&member.of);

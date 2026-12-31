@@ -11,7 +11,8 @@ impl Parser {
     pub fn expression(&mut self) -> E {
         let at = self.at();
         if self.eat_word(Word::Return) {
-            let ends = matches!(self.now(), Sign::Line | Sign::End | Sign::Mark("," | "}" | ")" | "]"));
+            let ends =
+                matches!(self.now(), Sign::Line | Sign::End | Sign::Mark("," | "}" | ")" | "]"));
             let value = (!ends).then(|| self.expression());
             return self.node(Kind::Return(value), at);
         }

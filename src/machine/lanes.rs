@@ -120,8 +120,20 @@ impl Each {
                 Each::Mul => kind.float(x * y),
                 Each::Div => kind.float(x / y),
                 // The second one, where neither is less than the other.
-                Each::Min => if x < y { a } else { b },
-                Each::Max => if x > y { a } else { b },
+                Each::Min => {
+                    if x < y {
+                        a
+                    } else {
+                        b
+                    }
+                }
+                Each::Max => {
+                    if x > y {
+                        a
+                    } else {
+                        b
+                    }
+                }
                 Each::Eq => truth(x == y),
                 Each::Lt => truth(x < y),
                 Each::Le => truth(x <= y),
@@ -134,8 +146,20 @@ impl Each {
             Each::Add => kind.cut(a.wrapping_add(b)),
             Each::Sub => kind.cut(a.wrapping_sub(b)),
             Each::Mul => kind.cut(a.wrapping_mul(b)),
-            Each::Min => if x < y { a } else { b },
-            Each::Max => if x > y { a } else { b },
+            Each::Min => {
+                if x < y {
+                    a
+                } else {
+                    b
+                }
+            }
+            Each::Max => {
+                if x > y {
+                    a
+                } else {
+                    b
+                }
+            }
             Each::Eq => truth(x == y),
             Each::Lt => truth(x < y),
             Each::Le => truth(x <= y),
