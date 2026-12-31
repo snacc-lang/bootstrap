@@ -120,6 +120,12 @@ impl Lower<'_> {
             K::Rc(of) => {
                 let size = self.size(of.ty);
                 self.emit(Step::Allocate { to, size: size + 8 });
+                // How many own it, which stays 1: whoever asks is told that nobody else does.
+                self.aside(|lower| {
+                    let from = lower.room(8);
+                    lower.number(from, 1);
+                    lower.emit(Step::StoreWord { at: to, plus: 0, from });
+                });
                 self.put(of, Place::Far(to, 8));
                 self.emit(Step::AddNumber { to, a: to, value: 8 });
             }

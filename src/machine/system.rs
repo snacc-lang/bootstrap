@@ -4,8 +4,10 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
+use std::os::unix::process::ExitStatusExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::{Instant, SystemTime};
 
 use super::Machine;
@@ -25,6 +27,18 @@ mod numbers {
     pub const GETDENTS: i64 = 217;
     pub const CLOCK: i64 = 228;
     pub const EXIT: i64 = 231;
+    pub const PRCTL: i64 = 157;
+    pub const GETPID: i64 = 39;
+    pub const GETPPID: i64 = 110;
+    pub const SETPGID: i64 = 109;
+    pub const FCNTL: i64 = 72;
+    pub const SIGACTION: i64 = 13;
+    pub const SIGPROCMASK: i64 = 14;
+    pub const DUP3: i64 = 292;
+    pub const PPOLL: i64 = 271;
+    pub const WAIT4: i64 = 61;
+    pub const CLONE: i64 = 56;
+    pub const EXECVE: i64 = 59;
     pub const OPENAT: i64 = 257;
     pub const MKDIRAT: i64 = 258;
     pub const UNLINKAT: i64 = 263;
@@ -48,6 +62,18 @@ mod numbers {
     pub const GETDENTS: i64 = 61;
     pub const CLOCK: i64 = 113;
     pub const EXIT: i64 = 94;
+    pub const PRCTL: i64 = 167;
+    pub const GETPID: i64 = 172;
+    pub const GETPPID: i64 = 173;
+    pub const SETPGID: i64 = 154;
+    pub const FCNTL: i64 = 25;
+    pub const SIGACTION: i64 = 134;
+    pub const SIGPROCMASK: i64 = 135;
+    pub const DUP3: i64 = 24;
+    pub const PPOLL: i64 = 73;
+    pub const WAIT4: i64 = 260;
+    pub const CLONE: i64 = 220;
+    pub const EXECVE: i64 = 221;
     pub const OPENAT: i64 = 56;
     pub const MKDIRAT: i64 = 34;
     pub const UNLINKAT: i64 = 35;
@@ -57,15 +83,20 @@ mod numbers {
     pub const STATX: i64 = 291;
 }
 
-pub use numbers::ELF;
+pub use numbers::{CLONE, ELF, EXECVE, EXIT};
 use numbers::*;
 
 const OPENAT2: i64 = 437;
+const CLOSE_RANGE: i64 = 436;
+const PIDFD: i64 = 434;
 /// The descriptor that stands for the working directory.
 const HERE: i64 = -100;
 const NO_FOLLOW: i64 = 256;
 const EMPTY_PATH: i64 = 4096;
 const PATH_ONLY: i64 = 0x200000;
+
+/// The number of the first child.
+const CHILD: i64 = 1000;
 
 const NOT_THERE: i64 = -2;
 const NO_FILE: i64 = -9;
@@ -81,13 +112,36 @@ enum Open {
 pub struct System {
     files: BTreeMap<i64, Open>,
     began: Instant,
+    /// The streams of the child that is about to be started.
+    streams: [i64; 3],
+    /// How each child ended, as the system tells it.
+    ended: Vec<i32>,
     /// For a program that asks for chance, which the compiler does for the names of files.
     chance: u64,
 }
 
 impl Default for System {
     fn default() -> System {
-        System { files: BTreeMap::new(), began: Instant::now(), chance: std::process::id() as u64 }
+        System {
+            files: BTreeMap::new(),
+            began: Instant::now(),
+            streams: [0, 1, 2],
+            ended: Vec::new(),
+            chance: std::process::id() as u64,
+        }
+    }
+}
+
+impl System {
+    fn add(&mut self, open: Open) -> i64 {
+        let number = self.files.keys().next_back().map_or(3, |last| last + 1);
+        self.files.insert(number, open);
+        number
+    }
+
+    /// The number of the child that was started last.
+    pub fn child(&self) -> i64 {
+        CHILD + self.ended.len() as i64 - 1
     }
 }
 
@@ -164,7 +218,33 @@ impl Machine {
             },
             STATX => self.status(a, b, c, e as usize),
             GETDENTS => self.list(a, b as usize, c as usize),
-            MEMFD => NOT_KNOWN,
+            GETPID | GETPPID => std::process::id() as i64,
+            PRCTL | SETPGID | FCNTL | SIGACTION | SIGPROCMASK | CLOSE_RANGE => 0,
+            DUP3 => {
+                self.system.streams[b as usize] = a;
+                b
+            }
+            EXECVE => self.execute(a as usize, b as usize, c as usize),
+            // A child has ended by the time that anybody asks for a file that says so.
+            MEMFD | PIDFD => self.system.add(Open::Bytes {
+                path: PathBuf::new(),
+                bytes: Vec::new(),
+                at: 0,
+            }),
+            PPOLL => {
+                for i in 0..b as usize {
+                    let at = a as usize + i * 8;
+                    self.write(at + 6, 2, self.read(at + 4, 2));
+                }
+                b
+            }
+            WAIT4 => match self.system.ended.get((a - CHILD) as usize) {
+                Some(&how) => {
+                    self.write(b as usize, 4, how as i64);
+                    a
+                }
+                None => -10,
+            },
             // Everything else is a question that a program can go on without.
             _ => NOT_KNOWN,
         }
@@ -226,9 +306,45 @@ impl Machine {
                 }
             }
         };
-        let number = self.system.files.keys().next_back().map_or(3, |last| last + 1);
-        self.system.files.insert(number, open);
-        number
+        self.system.add(open)
+    }
+
+    /// Runs a program until it ends. The one program that the compiler starts is one that it just
+    /// made, to work out a constant: docs/language/compile.md.
+    fn execute(&mut self, path: usize, arguments: usize, variables: usize) -> i64 {
+        let texts = |machine: &Machine, at: usize| {
+            let words = (0..).map(|i| machine.word(at + i * 8) as usize);
+            words.take_while(|&at| at != 0).map(|at| machine.name(at)).collect::<Vec<_>>()
+        };
+        let path = self.name(path);
+        let held = path.to_string_lossy().strip_prefix("/proc/self/fd/").map(str::to_owned);
+        let held = held.and_then(|number| self.system.files.get(&number.parse().ok()?));
+        let Some(Open::Bytes { bytes, .. }) = held else { return NOT_KNOWN };
+        let file = std::env::temp_dir().join(format!("bootstrap-{}", std::process::id()));
+        let arguments = texts(self, arguments);
+        let mut command = Command::new(&file);
+        command.args(&arguments[1..]).env_clear().stdin(Stdio::null());
+        for one in texts(self, variables) {
+            if let Some((name, value)) = one.to_string_lossy().split_once('=') {
+                command.env(name, value);
+            }
+        }
+        let made = fs::write(&file, bytes)
+            .and_then(|()| fs::set_permissions(&file, fs::Permissions::from_mode(0o700)))
+            .and_then(|()| command.output());
+        let gone = fs::remove_file(&file);
+        let out = match made.and_then(|out| gone.map(|()| out)) {
+            Ok(out) => out,
+            Err(error) => return failed(error),
+        };
+        let [_, one, two] = self.system.streams;
+        for (stream, new) in [(one, out.stdout), (two, out.stderr)] {
+            if let Some(Open::Bytes { bytes, .. }) = self.system.files.get_mut(&stream) {
+                bytes.extend(new);
+            }
+        }
+        self.system.ended.push(out.status.into_raw());
+        0
     }
 
     fn fill(&mut self, file: i64, to: usize, most: usize) -> i64 {
@@ -250,6 +366,11 @@ impl Machine {
         let bytes = &self.memory[from..from + size];
         let result = match (file, self.system.files.get_mut(&file)) {
             (_, Some(Open::File { file, .. })) => file.write_all(bytes),
+            // A file in memory only.
+            (_, Some(Open::Bytes { path, bytes: held, .. })) if path.as_os_str().is_empty() => {
+                held.extend(bytes);
+                Ok(())
+            }
             (1, None) => {
                 let mut out = std::io::stdout();
                 out.write_all(bytes).and_then(|()| out.flush())

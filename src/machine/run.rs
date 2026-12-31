@@ -1,6 +1,7 @@
 //! The loop.
 
 use super::{MARGIN, HEAP};
+use super::system::{CLONE, EXECVE, EXIT};
 use crate::layout::Scalar;
 use crate::machine::step::{Counted, Step};
 use crate::syntax::name::Name;
@@ -382,8 +383,30 @@ impl World {
                 Step::System { to, from } => {
                     let all: [i64; 7] = std::array::from_fn(|i| get!(from + i as u32 * 8));
                     self.machine.now = Some((pc, fp));
-                    let out = self.machine.system(all);
-                    set!(to, out);
+                    // A program is started as Linux does it with `vfork`: this one goes on as the
+                    // child, and when the other program runs it is back here as the parent.
+                    if all[0] == CLONE {
+                        self.machine.parent = Some((pc, fp, self.machine.frames.len(), to));
+                        set!(to, 0);
+                        pc += 1;
+                        continue;
+                    }
+                    let parent = self.machine.parent;
+                    let out = match parent {
+                        Some(_) if all[0] == EXIT => -1,
+                        _ => self.machine.system(all),
+                    };
+                    match parent {
+                        Some((step, frame, calls, to))
+                            if all[0] == EXIT || (all[0] == EXECVE && out == 0) =>
+                        {
+                            self.machine.parent = None;
+                            self.machine.frames.truncate(calls);
+                            (pc, fp) = (step, frame);
+                            set!(to, self.machine.system.child());
+                        }
+                        _ => set!(to, out),
+                    }
                 }
                 Step::Trace => {
                     self.machine.now = Some((pc, fp));

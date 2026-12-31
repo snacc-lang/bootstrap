@@ -10,7 +10,7 @@ pub mod system;
 use std::collections::HashMap;
 
 use crate::machine::lanes::Lanes;
-use crate::machine::step::Step;
+use crate::machine::step::{Slot, Step};
 use crate::syntax::name::Name;
 use crate::syntax::source::{At, place};
 use crate::typed::Callee;
@@ -48,6 +48,9 @@ pub struct Machine {
     frames: Vec<(u32, usize)>,
     /// The step and the frame of whoever asked for something that can call back.
     now: Option<(usize, usize)>,
+    /// Where the program goes on when the child that it is for now has become another program: the
+    /// step, the frame, how many calls there were, and the slot for its number.
+    parent: Option<(usize, usize, usize, Slot)>,
     system: system::System,
 }
 
@@ -86,6 +89,7 @@ impl Machine {
             hashes: HashMap::new(),
             frames: Vec::new(),
             now: None,
+            parent: None,
             system: system::System::default(),
         }
     }
