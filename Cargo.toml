@@ -1,0 +1,13 @@
+[package]
+name = "bootstrap"
+version = "0.1.0"
+edition = "2024"
+description = "Runs the snacc compiler from its source, to check its binary"
+
+[dependencies]
+
+[profile.release]
+debug = 1
+panic = "abort"
+codegen-units = 1
+lto = true
