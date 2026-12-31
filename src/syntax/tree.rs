@@ -29,6 +29,18 @@ pub enum Op {
     Differs,
 }
 
+impl Op {
+    pub fn compares(self) -> bool {
+        use Op::*;
+        matches!(self, Less | More | AtMost | AtLeast | Same | Differs)
+    }
+
+    /// Whether the result is cut to its type instead of checked.
+    pub fn wraps(self) -> bool {
+        matches!(self, Op::AddWraps | Op::SubWraps | Op::MulWraps)
+    }
+}
+
 /// How `self` comes in: as it is, by `&self` or by `&mut self`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Receiver {
@@ -170,6 +182,12 @@ pub struct Member {
     pub attributes: Vec<E>,
     pub kind: Declared,
     pub at: At,
+}
+
+impl Member {
+    pub fn is_function(&self) -> bool {
+        matches!(&self.kind, Declared::Value { value, .. } if matches!(value.kind, Kind::Function(_)))
+    }
 }
 
 #[derive(Debug)]

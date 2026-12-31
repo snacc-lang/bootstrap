@@ -1,0 +1,319 @@
+//! The files of the program and what they define. A file is read when another one uses it.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use crate::refuse;
+use crate::syntax::name::Name;
+use crate::syntax::parser::Parser;
+use crate::syntax::source::At;
+use crate::syntax::tree::{Declared, E, Item, Kind, Member, TypeParameter, Variant};
+use crate::types::{Int, Type};
+
+pub type FileId = usize;
+pub type DeclId = usize;
+
+/// The file that holds all of core.
+pub const CORE: FileId = 0;
+
+#[derive(Clone, Copy)]
+pub enum Entry {
+    Module(FileId),
+    Type(DeclId),
+    Value(&'static Member),
+}
+
+#[derive(Default)]
+pub struct File {
+    pub path: String,
+    pub entries: HashMap<Name, Entry>,
+    pub uses: Vec<FileId>,
+    /// The types that are named here, for their variants.
+    pub types: Vec<DeclId>,
+}
+
+#[derive(Clone, Copy)]
+pub enum Shape {
+    /// One that the language itself has, and that core only adds functions to.
+    BuiltIn,
+    Alias(E),
+    Record(&'static [Item]),
+    Variants(&'static [Variant]),
+    Interface(&'static [(Name, E)]),
+}
+
+/// Functions of a type: those of its own block, or of one elsewhere.
+pub struct Block {
+    pub file: FileId,
+    pub of: &'static [TypeParameter],
+    /// The name behind which the block stands, as `Bytes` for a `List(u8)`.
+    pub to: DeclId,
+    pub members: HashMap<Name, &'static Member>,
+}
+
+pub struct Decl {
+    pub name: Name,
+    pub file: FileId,
+    pub of: &'static [TypeParameter],
+    pub shape: Shape,
+    pub attributes: &'static [E],
+    pub blocks: Vec<&'static Block>,
+}
+
+/// The types that the language itself has.
+pub struct BuiltIn {
+    pub list: DeclId,
+    pub array: DeclId,
+    pub rc: DeclId,
+    pub never: DeclId,
+    pub str: DeclId,
+    pub scalars: Vec<(Name, Type, DeclId)>,
+}
+
+pub struct Program {
+    pub files: Vec<File>,
+    pub decls: Vec<Decl>,
+    pub built: BuiltIn,
+    root: PathBuf,
+    library: PathBuf,
+    /// The file of each path that was read.
+    read: HashMap<PathBuf, FileId>,
+    /// The blocks whose type is not looked up yet.
+    adds: Vec<(FileId, &'static Member)>,
+}
+
+impl Program {
+    pub fn new(root: &Path, library: &Path) -> Program {
+        let mut decls: Vec<Decl> = Vec::new();
+        let mut enter = |name: &str, of: &'static [TypeParameter]| {
+            decls.push(Decl {
+                name: Name::new(name),
+                file: CORE,
+                of,
+                shape: Shape::BuiltIn,
+                attributes: &[],
+                blocks: Vec::new(),
+            });
+            decls.len() - 1
+        };
+        // The numbers of an array are a value.
+        let any = |name: &str, value: bool| TypeParameter {
+            name: Name::new(name),
+            bounds: Vec::new(),
+            value: value.then(|| &*Box::leak(Box::new(number()))),
+            preset: None,
+        };
+        let list = enter("List", vec![any("T", false)].leak());
+        let array = enter("Array", vec![any("T", false), any("n", true)].leak());
+        let rc = enter("Rc", vec![any("T", false)].leak());
+        let never = enter("Never", &[]);
+        let str = enter("str", &[]);
+        let mut scalars = vec![(Name::new("str"), Type::Str, str)];
+        for (name, bits, signed) in [
+            ("int", 64, true),
+            ("i64", 64, true),
+            ("i32", 32, true),
+            ("i16", 16, true),
+            ("i8", 8, true),
+            ("u64", 64, false),
+            ("u32", 32, false),
+            ("u16", 16, false),
+            ("u8", 8, false),
+        ] {
+            scalars.push((Name::new(name), Type::Int(Int { bits, signed }), enter(name, &[])));
+        }
+        for (name, bits) in [("f64", 64), ("f32", 32)] {
+            scalars.push((Name::new(name), Type::Float(bits), enter(name, &[])));
+        }
+        let built = BuiltIn { list, array, rc, never, str, scalars };
+        let mut program = Program {
+            files: Vec::new(),
+            decls,
+            built,
+            root: root.into(),
+            library: library.into(),
+            read: HashMap::new(),
+            adds: Vec::new(),
+        };
+        program.core();
+        program
+    }
+
+    /// Core is one module in several files, and all of it sees all of it.
+    fn core(&mut self) {
+        self.files.push(File { path: "core".into(), ..File::default() });
+        for id in 0..self.decls.len() {
+            let name = self.decls[id].name;
+            self.files[CORE].entries.insert(name, Entry::Type(id));
+        }
+        let mut paths = vec![self.library.join("core.sn")];
+        let parts = std::fs::read_dir(self.library.join("core")).expect("the library has a core");
+        paths.extend(parts.map(|one| one.expect("a readable directory").path()));
+        paths.sort();
+        let mut all = Vec::new();
+        for path in paths {
+            all.extend(parse(&path));
+        }
+        self.enter(CORE, all);
+    }
+
+    /// A file that stands nowhere.
+    pub fn text(&mut self, path: &str, all: Vec<&'static Member>) -> FileId {
+        let id = self.files.len();
+        self.files.push(File { path: path.into(), ..File::default() });
+        self.enter(id, all);
+        id
+    }
+
+    /// The file of a module, which is read when nobody asked for it before.
+    pub fn module(&mut self, path: &[Name], at: At) -> FileId {
+        let mut words: Vec<&str> = path.iter().map(|name| name.text()).collect();
+        // `std.os` is written once for each system.
+        if words.starts_with(&["std", "os"]) {
+            words.insert(2, "linux");
+        }
+        let base = if words[0] == "std" { &self.library } else { &self.root };
+        let file = base.join(words.join("/")).with_extension("sn");
+        if let Some(&id) = self.read.get(&file) {
+            return id;
+        }
+        if !file.exists() {
+            refuse!(at, "the module {}", file.display());
+        }
+        let id = self.files.len();
+        self.read.insert(file.clone(), id);
+        self.files.push(File { path: words.join("."), ..File::default() });
+        self.enter(id, parse(&file));
+        id
+    }
+
+    fn enter(&mut self, id: FileId, all: Vec<&'static Member>) {
+        for one in &all {
+            let shape = match &one.kind {
+                Declared::Value { .. } => {
+                    self.files[id].entries.insert(one.name, Entry::Value(one));
+                    continue;
+                }
+                Declared::Adds { .. } => {
+                    self.adds.push((id, one));
+                    continue;
+                }
+                Declared::Use { .. } => continue,
+                Declared::Interface(faces) => Shape::Interface(faces),
+                Declared::Type { of, .. } => match &of.kind {
+                    Kind::Enum(variants) => Shape::Variants(variants),
+                    Kind::TupleType(items) => Shape::Record(items),
+                    _ => Shape::Alias(of),
+                },
+            };
+            let decl = self.decls.len();
+            self.decls.push(Decl {
+                name: one.name,
+                file: id,
+                of: &one.of,
+                shape,
+                attributes: &one.attributes,
+                blocks: Vec::new(),
+            });
+            self.name(id, one.name, decl);
+            if let Declared::Type { members, .. } = &one.kind
+                && !members.is_empty()
+            {
+                self.block(id, &one.of, decl, decl, members);
+            }
+        }
+        for one in all {
+            let Declared::Use { path } = &one.kind else { continue };
+            let Some((last, front)) = path.split_last().filter(|(last, _)| last.is_big()) else {
+                let used = self.module(path, one.at);
+                self.files[id].uses.push(used);
+                self.files[id].entries.insert(one.name, Entry::Module(used));
+                continue;
+            };
+            let used = self.module(front, one.at);
+            self.files[id].uses.push(used);
+            match self.files[used].entries.get(last) {
+                Some(&Entry::Type(decl)) => self.name(id, one.name, decl),
+                _ => refuse!(one.at, "the type {last} of another file"),
+            }
+        }
+    }
+
+    fn name(&mut self, file: FileId, name: Name, decl: DeclId) {
+        self.files[file].entries.insert(name, Entry::Type(decl));
+        self.files[file].types.push(decl);
+    }
+
+    fn block(
+        &mut self,
+        file: FileId,
+        of: &'static [TypeParameter],
+        to: DeclId,
+        real: DeclId,
+        members: &[&'static Member],
+    ) {
+        let members = members.iter().map(|&one| (one.name, one)).collect();
+        let block = Box::leak(Box::new(Block { file, of, to, members }));
+        self.decls[real].blocks.push(block);
+    }
+
+    /// Gives the blocks that were read to their types.
+    pub fn settle(&mut self) {
+        for (file, one) in std::mem::take(&mut self.adds) {
+            let Declared::Adds { path, members } = &one.kind else { continue };
+            let Some((to, _)) = self.declared(file, path) else {
+                refuse!(one.at, "functions for {path:?}")
+            };
+            let mut real = to;
+            while let Shape::Alias(other) = self.decls[real].shape {
+                let Kind::NamedType(path, _) = &other.kind else { break };
+                match self.declared(self.decls[real].file, path) {
+                    Some((next, _)) => real = next,
+                    None => break,
+                }
+            }
+            self.block(file, &one.of, to, real, members);
+        }
+    }
+
+    pub fn entry(&self, file: FileId, name: Name) -> Option<Entry> {
+        // `core.exit` is the one of the library, also where a file has its own.
+        if name == Name::new("core") {
+            return Some(Entry::Module(CORE));
+        }
+        let own = self.files[file].entries.get(&name);
+        own.or_else(|| self.files[CORE].entries.get(&name)).copied()
+    }
+
+    /// Whether this name is the one of core here.
+    pub fn is_cores(&self, file: FileId, name: Name) -> bool {
+        file == CORE || !self.files[file].entries.contains_key(&name)
+    }
+
+    /// The type that a path names, and the variant when it goes on to one.
+    pub fn declared(&self, file: FileId, path: &[Name]) -> Option<(DeclId, Option<Name>)> {
+        let mut home = file;
+        for (i, &name) in path.iter().enumerate() {
+            match self.entry(home, name)? {
+                Entry::Module(next) => home = next,
+                Entry::Type(decl) => return Some((decl, path.get(i + 1).copied())),
+                Entry::Value(_) => return None,
+            }
+        }
+        None
+    }
+}
+
+fn parse(path: &Path) -> Vec<&'static Member> {
+    match std::fs::read(path) {
+        Ok(text) => Parser::file(&path.to_string_lossy(), text),
+        Err(error) => {
+            eprintln!("{}: {error}", path.display());
+            std::process::exit(2)
+        }
+    }
+}
+
+fn number() -> crate::syntax::tree::Node {
+    crate::syntax::tree::Node { kind: Kind::NamedType(vec![Name::new("int")], Vec::new()), at: 0 }
+}

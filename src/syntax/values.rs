@@ -395,14 +395,3 @@ fn below(root: &std::path::Path, inside: &str, out: &mut Vec<String>, at: At) {
         }
     }
 }
-
-impl Op {
-    pub fn compares(self) -> bool {
-        use Op::*;
-        matches!(self, Less | More | AtMost | AtLeast | Same | Differs)
-    }
-
-    pub fn wraps(self) -> bool {
-        matches!(self, Op::AddWraps | Op::SubWraps | Op::MulWraps)
-    }
-}
