@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use crate::program::ROOT;
 use crate::refuse;
 use crate::syntax::name::Name;
 use crate::syntax::parser::Parser;
@@ -26,7 +27,7 @@ pub fn start(program: &Path, library: &Path, arguments: &[String]) -> i32 {
     let root = program.parent().unwrap_or(Path::new("."));
     let main = program.file_stem().unwrap_or_default().to_string_lossy();
     let mut world = World::new(root, library, ROOM);
-    let home = world.program.module(&[Name::new(&main)], 0);
+    let home = world.program.module(ROOT, &[Name::new(&main)], 0);
     let (_, member) = world.value_named(home, Name::new("main")).expect("a program has a `main`");
     let Declared::Value { value: Node { kind: Kind::Function(main_of), .. }, .. } = &member.kind
     else {

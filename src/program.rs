@@ -25,6 +25,7 @@ pub enum Entry {
 
 #[derive(Default)]
 pub struct File {
+    package: PackageId,
     pub entries: HashMap<Name, Entry>,
     pub uses: Vec<FileId>,
     /// The types that are named here, for their variants.
@@ -68,13 +69,23 @@ pub struct BuiltIn {
     pub scalars: Vec<(Name, Type, DeclId)>,
 }
 
+pub type PackageId = usize;
+/// What was asked for.
+pub const ROOT: PackageId = 0;
+
+/// A directory whose files name each other from there.
+struct Package {
+    dir: PathBuf,
+    /// The packages that it uses, by the name that it has for them.
+    uses: Vec<(String, PackageId)>,
+}
+
 pub struct Program {
     pub files: Vec<File>,
     pub decls: Vec<Decl>,
     pub built: BuiltIn,
-    root: PathBuf,
-    /// The packages that this one uses, by the name that it has for them.
-    packages: Vec<(String, PathBuf)>,
+    /// The first one is `ROOT`.
+    packages: Vec<Package>,
     library: PathBuf,
     /// The file of each path that was read.
     read: HashMap<PathBuf, FileId>,
@@ -130,12 +141,12 @@ impl Program {
             files: Vec::new(),
             decls,
             built,
-            packages: packages(root),
-            root: root.into(),
+            packages: Vec::new(),
             library: library.into(),
             read: HashMap::new(),
             adds: Vec::new(),
         };
+        program.package(root.into());
         program.core();
         program
     }
@@ -166,17 +177,36 @@ impl Program {
         id
     }
 
-    /// The file of a module, which is read when nobody asked for it before.
-    pub fn module(&mut self, path: &[Name], at: At) -> FileId {
+    /// The package in a directory, which is read when nobody asked for it before.
+    fn package(&mut self, dir: PathBuf) -> PackageId {
+        let dir = dir.canonicalize().unwrap_or(dir);
+        if let Some(id) = self.packages.iter().position(|one| one.dir == dir) {
+            return id;
+        }
+        let id = self.packages.len();
+        // It is there before those that it uses, which can use it too.
+        self.packages.push(Package { dir: dir.clone(), uses: Vec::new() });
+        for (name, dir) in uses(&dir) {
+            let used = self.package(dir);
+            self.packages[id].uses.push((name, used));
+        }
+        id
+    }
+
+    /// The file of a module that a file of this package names, which is read when nobody asked for
+    /// it before.
+    pub fn module(&mut self, from: PackageId, path: &[Name], at: At) -> FileId {
         let mut words: Vec<&str> = path.iter().map(|name| name.text()).collect();
         // `std.os` is written once for each system.
         if words.starts_with(&["std", "os"]) {
             words.insert(2, "linux");
         }
-        let mut base = if words[0] == "std" { &self.library } else { &self.root };
+        let mut package = from;
+        let mut base = if words[0] == "std" { &self.library } else { &self.packages[from].dir };
         // Another package is named after what `package.sn` calls it, and is its own `package.sn`.
-        if let Some((_, dir)) = self.packages.iter().find(|(name, _)| name == words[0]) {
-            base = dir;
+        if let Some(&(_, id)) = self.packages[from].uses.iter().find(|(name, _)| name == words[0]) {
+            package = id;
+            base = &self.packages[id].dir;
             words.remove(0);
             if words.is_empty() {
                 words.push("package");
@@ -191,7 +221,7 @@ impl Program {
         }
         let id = self.files.len();
         self.read.insert(file.clone(), id);
-        self.files.push(File::default());
+        self.files.push(File { package, ..File::default() });
         self.enter(id, parse(&file));
         id
     }
@@ -234,12 +264,12 @@ impl Program {
         for one in all {
             let Declared::Use { path } = &one.kind else { continue };
             let Some((last, front)) = path.split_last().filter(|(last, _)| last.is_big()) else {
-                let used = self.module(path, one.at);
+                let used = self.module(self.files[id].package, path, one.at);
                 self.files[id].uses.push(used);
                 self.files[id].entries.insert(one.name, Entry::Module(used));
                 continue;
             };
-            let used = self.module(front, one.at);
+            let used = self.module(self.files[id].package, front, one.at);
             self.files[id].uses.push(used);
             match self.files[used].entries.get(last) {
                 Some(&Entry::Type(decl)) => self.name(id, one.name, decl),
@@ -311,7 +341,7 @@ impl Program {
 }
 
 /// The directories in `uses` of a package. Each is known by its own name.
-fn packages(root: &Path) -> Vec<(String, PathBuf)> {
+fn uses(root: &Path) -> Vec<(String, PathBuf)> {
     let path = root.join("package.sn");
     if !path.exists() {
         return Vec::new();

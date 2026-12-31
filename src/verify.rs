@@ -5,7 +5,7 @@ use std::process::Command;
 use std::{env, fs, io};
 
 /// What the source of the compiler is.
-const SOURCES: [&str; 2] = ["compiler", "library"];
+const SOURCES: [&str; 3] = ["compiler", "library", "packages"];
 /// How it is built, from the directory that has them.
 const BUILD: [&str; 4] = ["build", "compiler", "--library", "library"];
 

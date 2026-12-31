@@ -27,7 +27,7 @@ A binary from elsewhere, such as a release, is checked with `verify path/to/snac
 ## What this proves
 **The compiler that `./build` makes has nothing in it that its source does not have.** Whatever the seed does, it did not get into this binary.
 
-`first` and `second` are made in a new directory that has `compiler/` and `library/` and nothing else, without any environment variables, so no other snacc can be found there. The seed is unpacked and run after that, in a directory of its own, when `second` is already in memory. It still runs as you, on your machine. If you do not want that, build snacc elsewhere and check the binary with the second form, which never starts it.
+`first` and `second` are made in a new directory that has `compiler/`, `library/` and `packages/` and nothing else, without any environment variables, so no other snacc can be found there. The seed is unpacked and run after that, in a directory of its own, when `second` is already in memory. It still runs as you, on your machine. If you do not want that, build snacc elsewhere and check the binary with the second form, which never starts it.
 
 ## What it does not prove
 - **That the source is good.** Somebody has to read it, this one too.
