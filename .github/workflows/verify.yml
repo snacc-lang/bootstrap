@@ -1,5 +1,4 @@
-# Whether the compiler that `./build` makes on `main` of snacc is what its source says, for the seed
-# of each machine.
+# Whether the compiler that `./build` makes on `main` of snacc is what its source says, on each machine.
 name: verify
 
 on:

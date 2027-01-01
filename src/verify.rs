@@ -6,13 +6,15 @@ use std::{env, fs, io};
 
 /// What the source of the compiler is.
 const SOURCES: [&str; 3] = ["compiler", "library", "packages"];
+/// What fetches the compiler that `./build` starts from, and checks its hash.
+const FETCH: &str = "release/first.sh";
 /// How it is built, from the directory that has them.
 const BUILD: [&str; 4] = ["build", "compiler", "--library", "library"];
 
 /// A binary to check.
 pub enum Checked<'a> {
-    /// The one that `./build` makes from the seed for this machine.
-    Seed,
+    /// The one that `./build` makes from a released one for this machine.
+    Built,
     /// One that somebody has, and the target that it is for when that is not this machine.
     Binary(&'a Path, Option<&'a str>),
 }
@@ -35,12 +37,11 @@ pub fn verify(source: &Path, checked: Checked) -> io::Result<bool> {
     build(&clean, &first, &[], &second, None)?;
 
     let (own, third, what) = match checked {
-        Checked::Seed => {
-            let seed = format!("release/seed/{}.gz", env::consts::ARCH);
-            println!("third:  `./build` starts from {seed}");
-            let what = format!("The compiler that `./build` makes from {seed}");
-            // The seed runs as machine code and could change files, so ours is read before.
-            (fs::read(&second)?, from_seed(source, &work.join("seed"), &seed)?, what)
+        Checked::Built => {
+            println!("third:  `./build` starts from the one that {FETCH} names");
+            let what = "The compiler that `./build` makes".to_owned();
+            // The released one runs as machine code and could change files, so ours is read before.
+            (fs::read(&second)?, built(source, &work.join("built"))?, what)
         }
         Checked::Binary(binary, target) => {
             println!("third:  {}, which somebody else made", binary.display());
@@ -92,8 +93,8 @@ fn build(
 }
 
 /// Does what whoever builds snacc does, in a directory of its own.
-fn from_seed(source: &Path, room: &Path, seed: &str) -> io::Result<PathBuf> {
-    for one in SOURCES.into_iter().chain(["build", seed]) {
+fn built(source: &Path, room: &Path) -> io::Result<PathBuf> {
+    for one in SOURCES.into_iter().chain(["build", FETCH]) {
         copy(&source.join(one), &room.join(one))?;
     }
     let mut command = Command::new("sh");

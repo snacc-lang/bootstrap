@@ -31,7 +31,7 @@ fn main() {
     let all: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = all.iter().map(|one| one.as_str()).collect();
     let code = match words[..] {
-        ["verify", source] => verdict(source, Checked::Seed),
+        ["verify", source] => verdict(source, Checked::Built),
         ["verify", source, binary] => verdict(source, Checked::Binary(Path::new(binary), None)),
         ["verify", source, binary, target] => {
             verdict(source, Checked::Binary(Path::new(binary), Some(target)))

@@ -14,25 +14,25 @@ target/release/bootstrap verify path/to/snacc
 ```
 first:  the interpreter runs the compiler, which builds its own source
 second: the first one builds the same source
-third:  `./build` starts from release/seed/x86_64.gz
+third:  `./build` starts from the one that release/first.sh names
 
-The compiler that `./build` makes from release/seed/x86_64.gz is byte for byte the one
-that the interpreter makes from the same source: 7310795 bytes.
+The compiler that `./build` makes is byte for byte the one that the interpreter makes
+from the same source: 7849595 bytes.
 ```
 
-It takes about two minutes and 7 GB of memory, on Linux on x86_64 or aarch64. Each of the two checks the seed for itself. Exit code 1 means that they differ, and 2 that there is no answer.
+It takes about two minutes and 7 GB of memory, on Linux on x86_64 or aarch64. It fetches the released compiler that `./build` starts from. Exit code 1 means that they differ, and 2 that there is no answer.
 
 A binary from elsewhere, such as a release, is checked with `verify path/to/snacc path/to/binary`, and one for another machine with its target behind that: `aarch64-linux`. The source has to be the one it was built from.
 
 ## What this proves
-**The compiler that `./build` makes has nothing in it that its source does not have.** Whatever the seed does, it did not get into this binary.
+**The compiler that `./build` makes has nothing in it that its source does not have.** Whatever the released compiler does that it started from, it did not get into this binary.
 
-`first` and `second` are made in a new directory that has `compiler/`, `library/` and `packages/` and nothing else, without any environment variables, so no other snacc can be found there. The seed is unpacked and run after that, in a directory of its own, when `second` is already in memory. It still runs as you, on your machine. If you do not want that, build snacc elsewhere and check the binary with the second form, which never starts it.
+`first` and `second` are made in a new directory that has `compiler/`, `library/` and `packages/` and nothing else, without any environment variables, so no other snacc can be found there. The released compiler is fetched and run after that, in a directory of its own, when `second` is already in memory. It still runs as you, on your machine. If you do not want that, build snacc elsewhere and check the binary with the second form, which never starts it.
 
 ## What it does not prove
 - **That the source is good.** Somebody has to read it, this one too.
-- **That the seed is good.** It says something about what the seed made from this source, and nothing about what it would make from another one. So it is worth doing for every release.
-- **That your tools are.** It trusts `rustc`, the kernel, the processor, and for the seed `sh` and `gzip`. A backdoor in `rustc` would have to know this program and snacc. Another version of `rustc` or another machine makes that less likely still.
+- **That the released compiler is good.** It says something about what that one made from this source, and nothing about what it would make from another one. So it is worth doing for every release.
+- **That your tools are.** It trusts `rustc`, the kernel, the processor, and for the released compiler `sh` and `curl`. A backdoor in `rustc` would have to know this program and snacc. Another version of `rustc` or another machine makes that less likely still.
 - **That the interpreter is right about all of snacc.** It knows what the compiler uses and refuses what it does not know. A mistake in it shows up as a difference, and cannot make two different binaries equal.
 
 One thing runs as machine code before the compiler is done. The compiler works out slow constants by writing a small program and running it. Here the interpreted compiler wrote that program from the source, so it is as good as `first`: `execute` in [src/machine/system.rs](src/machine/system.rs) runs only what was written to memory by the program itself, and stops at a file.
