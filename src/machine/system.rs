@@ -18,6 +18,7 @@ mod numbers {
     pub const ELF: i64 = 62;
     pub const DIRECTORY: i64 = 0x10000;
     pub const READ: i64 = 0;
+    pub const PREAD: i64 = 17;
     pub const WRITE: i64 = 1;
     pub const CLOSE: i64 = 3;
     pub const LSEEK: i64 = 8;
@@ -46,6 +47,7 @@ mod numbers {
     pub const RANDOM: i64 = 318;
     pub const MEMFD: i64 = 319;
     pub const STATX: i64 = 332;
+    pub const IOCTL: i64 = 16;
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -53,6 +55,7 @@ mod numbers {
     pub const ELF: i64 = 183;
     pub const DIRECTORY: i64 = 0x4000;
     pub const READ: i64 = 63;
+    pub const PREAD: i64 = 67;
     pub const WRITE: i64 = 64;
     pub const CLOSE: i64 = 57;
     pub const LSEEK: i64 = 62;
@@ -81,6 +84,7 @@ mod numbers {
     pub const RANDOM: i64 = 278;
     pub const MEMFD: i64 = 279;
     pub const STATX: i64 = 291;
+    pub const IOCTL: i64 = 29;
 }
 
 use numbers::*;
@@ -167,6 +171,7 @@ impl Machine {
         let [call, a, b, c, d, e, _] = all;
         match call {
             READ => self.fill(a, b as usize, c as usize),
+            PREAD => self.fill_from(a, b as usize, c as usize, d as usize),
             WRITE => self.write_out(a, b as usize, c as usize),
             CLOSE => self.system.files.remove(&a).map_or(NO_FILE, |_| 0),
             LSEEK => self.seek(a, b, c),
@@ -243,8 +248,10 @@ impl Machine {
                 }
                 None => -10,
             },
-            // Everything else is a question that a program can go on without.
-            _ => NOT_KNOWN,
+            // What kind of terminal this is: none.
+            IOCTL => NOT_KNOWN,
+            // A program would take another way then, which may be a very long one.
+            _ => self.stop(&format!("the system call {call}, which is not known here")),
         }
     }
 
@@ -348,6 +355,15 @@ impl Machine {
         }
         self.system.ended.push(out.status.into_raw());
         0
+    }
+
+    /// Reads from a place in a file, which goes on from where it was.
+    fn fill_from(&mut self, file: i64, to: usize, most: usize, from: usize) -> i64 {
+        let Some(Open::Bytes { bytes, .. }) = self.system.files.get(&file) else { return NO_FILE };
+        let rest = bytes.get(from..).unwrap_or_default();
+        let count = most.min(rest.len());
+        self.memory[to..to + count].copy_from_slice(&rest[..count]);
+        count as i64
     }
 
     fn fill(&mut self, file: i64, to: usize, most: usize) -> i64 {

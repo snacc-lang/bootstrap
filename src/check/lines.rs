@@ -372,7 +372,7 @@ impl World {
         // What the loop goes through, and whether its items stay where they are.
         let (x, stays) = if lent || self.is_place(over) {
             let x = self.place(inner);
-            let behind = lent || self.is_reference(x.ty);
+            let behind = lent || self.is_reference(x.ty) || self.viewed(x.ty).is_some();
             let x = self.follow(x);
             if self.item_of(x.ty).is_none() && !self.is_str(x.ty) && !behind {
                 // A copy of what is stepped through belongs to the loop.
@@ -387,11 +387,14 @@ impl World {
             }
         } else {
             let x = self.read(over, None);
-            let stays = self.is_reference(x.ty);
+            let stays = self.is_reference(x.ty) || self.viewed(x.ty).is_some();
             let (set, held) = self.let_(x);
             before.push(set);
             (self.follow(held), stays)
         };
+        if matches!(self.types.see(x.ty), Type::Named(decl, _) if decl == self.range) {
+            return self.each_range(left, x, before, body, at);
+        }
         let item = if self.is_str(x.ty) { Some(crate::types::BYTE) } else { self.item_of(x.ty) };
         let Some(item) = item else { return self.each_next(left, x, before, body, at) };
         let zero = self.written(0, INT, at);
@@ -421,10 +424,23 @@ impl World {
         X::new(K::Native(Name::new("len"), vec![address]), INT, at)
     }
 
-    /// Goes through what has a `next!`.
+    /// A range is no iterator itself: its `walk` is.
+    fn each_range(&mut self, left: E, x: X, mut before: Vec<X>, body: E, at: At) -> X {
+        let ty = x.ty;
+        let Some(mut callee) = self.member(ty, Name::new("walk")) else {
+            refuse!(at, "a loop over {}", self.show(ty))
+        };
+        let (_, gives) = self.signature(&mut callee);
+        let own = self.address(x, false);
+        let (set, walk) = self.let_(X::new(K::Call(callee, vec![(0, own)]), gives, at));
+        before.push(set);
+        self.each_next(left, walk, before, body, at)
+    }
+
+    /// Goes through what has a `next`.
     fn each_next(&mut self, left: E, x: X, mut before: Vec<X>, body: E, at: At) -> X {
         let ty = x.ty;
-        let Some(mut callee) = self.member(ty, Name::new("next!")) else {
+        let Some(mut callee) = self.member(ty, Name::new("next")) else {
             refuse!(at, "a loop over {}", self.show(ty))
         };
         let (_, gives) = self.signature(&mut callee);
@@ -433,7 +449,7 @@ impl World {
         self.body.loops.push(false);
         let (set, held) = self.let_(next);
         let Type::Named(_, all) = self.types.see(gives) else {
-            refuse!(at, "a `next!` without an `Option`")
+            refuse!(at, "a `next` without an `Option`")
         };
         let is = X::new(K::Is(held.clone().of(), vec![0]), self.truth, at);
         let part = X::new(K::Part(held.of(), 0, 0), all[0], at);

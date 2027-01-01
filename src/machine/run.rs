@@ -78,6 +78,21 @@ impl World {
         id
     }
 
+    /// Finds the pieces that are free again, between two steps: then all that the program holds
+    /// stands in its frames, in its constants and its strings, or in a piece that those lead to.
+    fn collect(&mut self, pc: usize, fp: usize) {
+        self.machine.now = Some((pc, fp));
+        let top = self.machine.top();
+        let constants = self.globals.iter().filter_map(|one| match one.value {
+            Value::At(at) => Some(at),
+            Value::Typed(_) => None,
+        });
+        let texts = self.machine.texts.iter().map(|&(at, _)| at);
+        let words = self.machine.memory[..top].as_chunks::<8>().0;
+        let words = words.iter().map(|&word| u64::from_le_bytes(word) as usize);
+        self.machine.heap.collect(&self.machine.memory, words.chain(constants).chain(texts));
+    }
+
     /// Runs from a step on until the function that it belongs to gives its result.
     fn run(&mut self, mut pc: usize, mut fp: usize) {
         let depth = self.machine.frames.len();
@@ -130,6 +145,14 @@ impl World {
                 pc = self.machine.starts[function] as usize;
                 continue;
             }};
+        }
+        // In front of every step that asks for memory.
+        macro_rules! room {
+            () => {
+                if self.machine.heap.is_due() {
+                    self.collect(pc, fp);
+                }
+            };
         }
         loop {
             match self.machine.steps[pc] {
@@ -264,13 +287,16 @@ impl World {
                     set!(to, get!(at) + index * stride as i64);
                 }
                 Step::Allocate { to, size } => {
+                    room!();
                     set!(to, self.machine.allocate(size as usize) as i64)
                 }
                 Step::Reserve { to, size } => {
+                    room!();
                     let size = get!(size) as usize;
                     set!(to, self.machine.allocate(size) as i64);
                 }
                 Step::Fresh { to, count, stride } => {
+                    room!();
                     let at = match count {
                         0 => 0,
                         _ => self.machine.allocate((count * stride) as usize),
@@ -285,6 +311,7 @@ impl World {
                     set!(to + 8, size as i64);
                 }
                 Step::Join { to, from, count } => {
+                    room!();
                     let pieces = |i: u32| fp + (from + i * 16) as usize;
                     let sizes = (0..count).map(|i| self.machine.word(pieces(i) + 8) as usize);
                     let size: usize = sizes.sum();
@@ -314,6 +341,7 @@ impl World {
                     set!(to, found);
                 }
                 Step::DeepCopy { to, at, ty } => {
+                    room!();
                     self.machine.now = Some((pc, fp));
                     let from = get!(at) as usize;
                     self.copy(ty, from, fp + to as usize);

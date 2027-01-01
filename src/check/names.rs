@@ -302,6 +302,8 @@ impl World {
 
     /// The function of this name that a type has, with what its block says about the type.
     pub fn member(&mut self, of: Ty, name: Name) -> Option<Callee> {
+        // A view has the functions of what it is a piece of.
+        let of = self.viewed(of).unwrap_or(of);
         let decl = self.decl_of(of)?;
         let all: Vec<&'static Block> = self.program.decls[decl].blocks.clone();
         let here = self.body.file;
@@ -349,6 +351,7 @@ impl World {
 
     /// Whether a type has every function of an interface.
     pub fn fits(&mut self, of: Ty, face: DeclId) -> bool {
+        let of = self.viewed(of).unwrap_or(of);
         let one = self.types.see(of);
         if self.program.decls[face].file == CORE {
             match self.program.decls[face].name.text() {

@@ -139,6 +139,10 @@ impl World {
                 (24, None, Form::List(all[0]))
             }
             Type::Named(decl, all) if decl == self.program.built.rc => word(Form::Rc(all[0])),
+            // A view has the words of what it is a piece of.
+            Type::Named(decl, all) if decl == self.program.built.view => {
+                return self.layout(all[0]);
+            }
             Type::Named(decl, all) if decl == self.program.built.array => {
                 let Type::Value(count) = self.types.see(all[1]) else { panic!("an open array") };
                 let size = self.layout(all[0]).size * count as u32;

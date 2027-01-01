@@ -243,9 +243,6 @@ impl Lexer {
         while in_word(self.see(0)) {
             self.i += 1;
         }
-        if self.see(0) == b'!' && self.see(1) != b'=' {
-            self.i += 1;
-        }
         let text = std::str::from_utf8(&self.text[from..self.i]).expect("letters are ASCII");
         let name = Name::new(text);
         let sign = match WORDS.iter().find(|(word, _)| *word == text) {

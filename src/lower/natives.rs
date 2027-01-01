@@ -38,6 +38,14 @@ impl Lower<'_> {
                 self.put(&all[1], Place::Far(at, plus));
             }
             "blank" => {}
+            "view" => {
+                self.eval(&all[0], to);
+                self.eval(&all[1], to + 8);
+                // A list has its room too, which is what it holds.
+                if self.size(x.ty) > 16 {
+                    self.emit(Step::Move { to: to + 16, from: to + 8 });
+                }
+            }
             "drop" | "isolated" => self.effect(&all[0]),
             "copy" => {
                 let from = self.slot(&all[0]);

@@ -498,6 +498,8 @@ impl World {
             "text" => (vec![INT, INT], STR),
             "splat" => (vec![item], self.lanes_of(item)),
             "blank" => (Vec::new(), item),
+            // Where it begins and how many there are, as a view of a `str` or a list.
+            "view" => (vec![INT, INT], item),
             "system" => (vec![INT; 7], INT),
             "foreign" => (vec![INT; 3], INT),
             "fetch_add" => (vec![INT, INT], INT),

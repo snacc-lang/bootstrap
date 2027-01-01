@@ -1,6 +1,7 @@
-//! Runs steps. All memory is one array of bytes, so nothing here can reach outside of it, and
-//! nothing is given back: the source is right whether or not memory is used again.
+//! Runs steps. All memory is one array of bytes, so nothing here can reach outside of it.
 
+mod bits;
+mod heap;
 pub mod lanes;
 mod run;
 pub mod step;
@@ -9,6 +10,7 @@ pub mod system;
 
 use std::collections::HashMap;
 
+use crate::machine::heap::Heap;
 use crate::machine::lanes::Lanes;
 use crate::machine::step::{Slot, Step};
 use crate::syntax::name::Name;
@@ -26,8 +28,7 @@ const MARGIN: usize = 1 << 24;
 
 pub struct Machine {
     pub memory: Vec<u8>,
-    /// The first byte that nobody has.
-    end: usize,
+    heap: Heap,
     pub steps: Vec<Step>,
     places: Vec<At>,
     pub functions: Vec<Function>,
@@ -71,7 +72,7 @@ impl Machine {
     pub fn new(room: usize) -> Machine {
         Machine {
             memory: vec![0; room],
-            end: HEAP,
+            heap: Heap::new(HEAP, room),
             // The first step is where nobody begins.
             steps: vec![Step::Never],
             places: vec![0],
@@ -176,12 +177,10 @@ impl Machine {
     }
 
     pub fn allocate(&mut self, size: usize) -> usize {
-        let at = self.end;
-        self.end += size.div_ceil(16) * 16;
-        if self.end > self.memory.len() {
-            self.stop("no memory is left");
+        match self.heap.allocate(&mut self.memory, size) {
+            Some(at) => at,
+            None => self.stop("no memory is left"),
         }
-        at
     }
 
     #[inline(always)]

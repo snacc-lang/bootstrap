@@ -27,6 +27,8 @@ pub struct World {
     constants: HashMap<At, GlobalId>,
     pub option: DeclId,
     pub result: DeclId,
+    /// What `a..b` is as a value.
+    pub range: DeclId,
     /// The type `bool`.
     pub truth: Ty,
     pub machine: Machine,
@@ -78,6 +80,7 @@ impl World {
             _ => refuse!(0, "a core without {name}"),
         };
         let (option, result, truth) = (core("Option"), core("Result"), core("bool"));
+        let range = core("Range");
         let truth = types.named(truth, Vec::new());
         let border = BORDER.iter().map(|&(name, one)| match program.entry(CORE, Name::new(name)) {
             Some(Entry::Value(Member { kind: Declared::Value { value, .. }, .. }))
@@ -99,6 +102,7 @@ impl World {
             constants: HashMap::new(),
             option,
             result,
+            range,
             truth,
             machine: Machine::new(room),
         }

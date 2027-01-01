@@ -32,15 +32,16 @@ impl World {
         };
         if stays {
             let x = self.place(of);
-            let x = self.follow(x);
+            let x = self.unlent(x);
             return (self.held(x, before), if changes { How::Changed } else { How::Kept });
         }
         let x = self.read(value, None);
-        let how = if self.is_reference(x.ty) { How::Kept } else { How::Taken };
+        let lends = self.is_reference(x.ty) || self.viewed(x.ty).is_some();
+        let how = if lends { How::Kept } else { How::Taken };
         let x = if self.is_reference(x.ty) {
             let (set, held) = self.let_(x);
             before.push(set);
-            self.follow(held)
+            self.unlent(held)
         } else {
             let (set, held) = self.let_(x);
             before.push(set);
@@ -79,9 +80,9 @@ impl World {
             }
             _ => {}
         }
-        while self.is_reference(x.ty) {
+        if self.is_reference(x.ty) || self.viewed(x.ty).is_some() {
             how = How::Kept;
-            x = self.deref(x);
+            x = self.follow(x);
         }
         let at = p.at;
         match &p.kind {

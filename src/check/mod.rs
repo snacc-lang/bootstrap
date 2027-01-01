@@ -8,6 +8,7 @@ mod names;
 mod numbers;
 mod patterns;
 mod values;
+mod views;
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -349,6 +350,7 @@ impl World {
             Type::Tuple(parts) => parts.iter().any(|&(_, one)| self.moves_in(one, around)),
             Type::Named(decl, _) if decl == self.program.built.list => true,
             Type::Named(decl, _) if decl == self.program.built.rc => true,
+            Type::Named(decl, _) if decl == self.program.built.view => false,
             Type::Named(decl, all) if decl == self.program.built.array => {
                 self.moves_in(all[0], around)
             }
@@ -375,9 +377,9 @@ impl World {
         }
     }
 
-    /// Whether a type has a `drop!` of its own.
+    /// Whether a type has a `drop` of its own.
     pub fn drops(&self, decl: DeclId) -> bool {
-        let drop = Name::new("drop!");
+        let drop = Name::new("drop");
         self.program.decls[decl].blocks.iter().any(|block| block.members.contains_key(&drop))
     }
 

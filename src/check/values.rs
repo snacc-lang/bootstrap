@@ -2,10 +2,11 @@
 
 use crate::check::Known;
 use crate::check::numbers::{has_point, is_literal};
+use crate::program::CORE;
 use crate::refuse;
 use crate::syntax::name::Name;
 use crate::syntax::source::At;
-use crate::syntax::tree::{E, Function, Item, Kind, NEGATIVE, Op, ParameterType};
+use crate::syntax::tree::{E, Function, Item, Kind, NEGATIVE, Node, Op, ParameterType};
 use crate::typed::{K, Lambda, X};
 use crate::types::{NEVER, STR, Ty, Type, UNIT};
 use crate::world::World;
@@ -122,8 +123,17 @@ impl World {
         X::new(K::Deref(x.of()), of, at)
     }
 
-    /// Goes through all references.
-    pub fn follow(&self, mut x: X) -> X {
+    /// Goes through all references and views, to where the value is.
+    pub fn follow(&self, x: X) -> X {
+        let x = self.unlent(x);
+        match self.viewed(x.ty) {
+            Some(of) => self.follow(X { ty: of, ..x }),
+            None => x,
+        }
+    }
+
+    /// Goes through all references, up to a view.
+    pub fn unlent(&self, mut x: X) -> X {
         while self.is_reference(x.ty) {
             x = self.deref(x);
         }
@@ -245,7 +255,7 @@ impl World {
             if let Some(to) = self.looked(x.ty)
                 && !self.wants_look(to, want)
             {
-                x = self.unlent(x, to);
+                x = self.read_option(x, to);
             }
         }
         let Some(want) = want else { return x };
@@ -283,7 +293,7 @@ impl World {
     }
 
     /// `Option(&T)` as `Option(T)`.
-    fn unlent(&mut self, x: X, to: Ty) -> X {
+    fn read_option(&mut self, x: X, to: Ty) -> X {
         let (at, ty) = (x.at, self.option(to));
         let id = self.local(None, x.ty);
         let held = X::new(K::Local(id), x.ty, at);
@@ -308,7 +318,13 @@ impl World {
                 None => x,
             };
         }
-        let x = self.follow(x);
+        // The words of a view are what a reference to its piece points at.
+        if let Some(want) = want
+            && self.lends_words(x.ty, want)
+        {
+            return self.agree(e, x, want);
+        }
+        let x = self.unlent(x);
         match want {
             Some(want) => self.agree(e, x, want),
             None => x,
@@ -344,6 +360,10 @@ impl World {
             x.ty = want;
             return x;
         }
+        let x = match self.viewing(x, want) {
+            Ok(x) => return x,
+            Err(x) => x,
+        };
         if self.goes(x.ty, want, e) {
             return self.become_(x, want);
         }
@@ -395,6 +415,7 @@ impl World {
                 X::new(K::Join(parts), STR, at)
             }
             Kind::Block(lines) => self.block(lines, want, at),
+            Kind::Range(from, to, closed) => self.range(from, to, *closed, at),
             Kind::And(..) | Kind::Fits(..) | Kind::FitsType(..) => self.closed(e),
             Kind::Parens(of) => self.closed(of),
             Kind::Not(of) => {
@@ -458,6 +479,21 @@ impl World {
             Kind::MatchType(value, arms) => self.choose_type(value, arms, want, at),
             other => refuse!(at, "{other:?} as a value"),
         }
+    }
+
+    /// `a..b` as a value: a `Range` of core.
+    fn range(&mut self, from: E, to: E, closed: bool, at: At) -> X {
+        let node = |kind| &*Box::leak(Box::new(Node { kind, at }));
+        let item = |name: &str, value| Item {
+            name: Some(Name::new(name)),
+            value,
+            attributes: Vec::new(),
+            preset: None,
+        };
+        let truth = node(Kind::Capital(Name::new(if closed { "True" } else { "False" })));
+        let items = vec![item("start", from), item("end", to), item("closed", truth)].leak();
+        let name = self.program.decls[self.range].name;
+        self.make(CORE, Some(self.range), name, Some(items), None, at)
     }
 
     /// A value of a file, or a function.
@@ -647,8 +683,9 @@ impl World {
             return self.operate(at, op, a, b, x);
         }
         if matches!(op, Op::Same | Op::Differs) {
-            let want = x.ty;
-            let y = self.look(b, Some(want));
+            // A list of views is compared with a list of strings as both stand.
+            let want = (!self.has_view(x.ty)).then_some(x.ty);
+            let y = self.look(b, want);
             let y = self.follow(y);
             self.types.unite(x.ty, y.ty);
             let (x, y) = (self.address(x, false), self.address(y, false));
@@ -770,6 +807,7 @@ fn makes(e: E) -> bool {
         | Kind::Operator(..)
         | Kind::Tuple(_)
         | Kind::Items(_)
+        | Kind::Range(..)
         | Kind::Early(_) => true,
         Kind::Block(lines) => lines.iter().enumerate().any(|(i, line)| match line.kind {
             Kind::Arm(_, value) => makes(value),

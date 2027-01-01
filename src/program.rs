@@ -64,6 +64,8 @@ pub struct Decl {
 pub struct BuiltIn {
     pub list: DeclId,
     pub array: DeclId,
+    /// A piece of a `str` or a list that it does not own.
+    pub view: DeclId,
     pub rc: DeclId,
     pub never: DeclId,
     pub scalars: Vec<(Name, Type, DeclId)>,
@@ -117,6 +119,7 @@ impl Program {
         let list = enter("List", vec![any("T", false)].leak());
         let array = enter("Array", vec![any("T", false), any("n", true)].leak());
         let rc = enter("Rc", vec![any("T", false)].leak());
+        let view = enter("View", vec![any("T", false)].leak());
         let never = enter("Never", &[]);
         let str = enter("str", &[]);
         let mut scalars = vec![(Name::new("str"), Type::Str, str)];
@@ -136,7 +139,7 @@ impl Program {
         for (name, bits) in [("f64", 64), ("f32", 32)] {
             scalars.push((Name::new(name), Type::Float(bits), enter(name, &[])));
         }
-        let built = BuiltIn { list, array, rc, never, scalars };
+        let built = BuiltIn { list, array, view, rc, never, scalars };
         let mut program = Program {
             files: Vec::new(),
             decls,
@@ -160,7 +163,9 @@ impl Program {
         }
         let mut paths = vec![self.library.join("core.sn")];
         let parts = std::fs::read_dir(self.library.join("core")).expect("the library has a core");
-        paths.extend(parts.map(|one| one.expect("a readable directory").path()));
+        let parts = parts.map(|one| one.expect("a readable directory").path());
+        // What stands in a directory there is only for programs of tests.
+        paths.extend(parts.filter(|path| path.is_file()));
         paths.sort();
         let mut all = Vec::new();
         for path in paths {
