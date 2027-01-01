@@ -56,4 +56,4 @@ The rules come from the [documentation of the language](https://github.com/snacc
 
 ## License
 
-[Boost Software License 1.0](LICENSE), like snacc.
+[The Unlicense](LICENSE), like snacc.

@@ -1,7 +1,7 @@
 [package]
 name = "bootstrap"
 version = "0.1.0"
-license = "BSL-1.0"
+license = "Unlicense"
 edition = "2024"
 description = "Runs the snacc compiler from its source, to check its binary"
 
