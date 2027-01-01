@@ -20,7 +20,7 @@ The compiler that `./build` makes from release/seed/x86_64.gz is byte for byte t
 that the interpreter makes from the same source: 7310795 bytes.
 ```
 
-It takes a minute or two and 5 GB of memory, on Linux on x86_64 or aarch64. Each of the two checks the seed for itself. Exit code 1 means that they differ, and 2 that there is no answer.
+It takes about two minutes and 7 GB of memory, on Linux on x86_64 or aarch64. Each of the two checks the seed for itself. Exit code 1 means that they differ, and 2 that there is no answer.
 
 A binary from elsewhere, such as a release, is checked with `verify path/to/snacc path/to/binary`, and one for another machine with its target behind that: `aarch64-linux`. The source has to be the one it was built from.
 
